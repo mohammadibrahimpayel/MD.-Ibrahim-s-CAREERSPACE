@@ -91,9 +91,9 @@ export function ServiceShowcaseAndBooking({
   const [inspectedRef, setInspectedRef] = useState<WorkReferenceExample | null>(null);
   const [playingPartnerVideoId, setPlayingPartnerVideoId] = useState<string | null>(null);
 
-  // Ready Packages vs Custom Builder
+  // Ready Packages vs Custom Builder (no preselected service until user chooses one)
   const [pricingMode, setPricingMode] = useState<'packages' | 'custom'>('packages');
-  const [selectedPackageId, setSelectedPackageId] = useState<string>('pkg-branding-suite');
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [isCustomApplied, setIsCustomApplied] = useState(false);
 
   // Custom Service Builder state — starts clean at zero so users pick only what they want
@@ -117,7 +117,7 @@ export function ServiceShowcaseAndBooking({
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [organization, setOrganization] = useState('');
-  const [advanceBdt, setAdvanceBdt] = useState<number>(1500);
+  const [advanceBdt, setAdvanceBdt] = useState<number>(0);
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [deadlineNote, setDeadlineNote] = useState('');
@@ -139,24 +139,8 @@ export function ServiceShowcaseAndBooking({
     >
   >({});
 
-  // Latest issued receipt + local history
-  const [receipt, setReceipt] = useState<ServiceOrderReceipt | null>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_ORDERS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as ServiceOrderReceipt[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const latest = parsed[0];
-          const normalizedMethod: PaymentMethodId =
-            latest.paymentMethod === 'nagad' ? 'nagad' : 'bkash';
-          return { ...latest, paymentMethod: normalizedMethod };
-        }
-      }
-    } catch {
-      // Ignore invalid local storage
-    }
-    return null;
-  });
+  // Latest issued receipt (starts clean until user places an order)
+  const [receipt, setReceipt] = useState<ServiceOrderReceipt | null>(null);
   const [receiptAssets, setReceiptAssets] = useState<ServiceOrderReceiptAssets | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
@@ -166,7 +150,8 @@ export function ServiceShowcaseAndBooking({
 
   useEffect(() => {
     let active = true;
-    let builtUrl: string | null = null;
+    let builtPdfUrl: string | null = null;
+    let builtPngUrl: string | null = null;
 
     if (!receipt) {
       setReceiptAssets(null);
@@ -176,9 +161,11 @@ export function ServiceShowcaseAndBooking({
     void buildServiceOrderReceiptAssets(receipt, lang, data).then((assets) => {
       if (!active) {
         if (assets?.pdfUrl) URL.revokeObjectURL(assets.pdfUrl);
+        if (assets?.pngUrl?.startsWith('blob:')) URL.revokeObjectURL(assets.pngUrl);
         return;
       }
-      builtUrl = assets?.pdfUrl ?? null;
+      builtPdfUrl = assets?.pdfUrl ?? null;
+      builtPngUrl = assets?.pngUrl?.startsWith('blob:') ? assets.pngUrl : null;
       setReceiptAssets(assets);
       if (assets && autoDownloadReceiptIdRef.current === receipt.orderId) {
         autoDownloadReceiptIdRef.current = null;
@@ -190,8 +177,11 @@ export function ServiceShowcaseAndBooking({
 
     return () => {
       active = false;
-      if (builtUrl) {
-        URL.revokeObjectURL(builtUrl);
+      if (builtPdfUrl) {
+        URL.revokeObjectURL(builtPdfUrl);
+      }
+      if (builtPngUrl) {
+        URL.revokeObjectURL(builtPngUrl);
       }
     };
   }, [receipt, lang, data]);
@@ -216,13 +206,17 @@ export function ServiceShowcaseAndBooking({
   );
 
   const activePackage = useMemo(
-    () => getServicePackageById(selectedPackageId),
+    () => (selectedPackageId ? getServicePackageById(selectedPackageId) : null),
     [selectedPackageId]
   );
 
   const customQuote = useMemo(
     () => calculateCustomPackageQuote(customConfig),
     [customConfig]
+  );
+
+  const hasSelectedService = Boolean(
+    activePackage || (isCustomApplied && customQuote.hasAnySelection)
   );
 
   const activeOrderSummary = useMemo(() => {
@@ -245,11 +239,20 @@ export function ServiceShowcaseAndBooking({
       };
     }
 
+    if (activePackage) {
+      return {
+        title: activePackage.title[lang],
+        summary: `${activePackage.kindLabel[lang]} · ${activePackage.deliverables[lang].slice(0, 2).join(', ')}`,
+        totalBdt: activePackage.priceBdt,
+        suggestedAdvanceBdt: activePackage.advanceBdt,
+      };
+    }
+
     return {
-      title: activePackage.title[lang],
-      summary: `${activePackage.kindLabel[lang]} · ${activePackage.deliverables[lang].slice(0, 2).join(', ')}`,
-      totalBdt: activePackage.priceBdt,
-      suggestedAdvanceBdt: activePackage.advanceBdt,
+      title: '',
+      summary: '',
+      totalBdt: 0,
+      suggestedAdvanceBdt: 0,
     };
   }, [activePackage, customConfig.customNote, customConfig.expressDelivery, customQuote, isCustomApplied, lang]);
 
@@ -276,12 +279,13 @@ export function ServiceShowcaseAndBooking({
       const next = updater(prev);
       const nextQuote = calculateCustomPackageQuote(next);
       if (nextQuote.hasAnySelection) {
+        setSelectedPackageId(null);
         setIsCustomApplied(true);
         setAdvanceBdt(nextQuote.suggestedAdvanceBdt);
         setErrors((e) => ({ ...e, packageTitle: undefined, advanceBdt: undefined }));
       } else {
         setIsCustomApplied(false);
-        setAdvanceBdt(activePackage.advanceBdt);
+        setAdvanceBdt(activePackage ? activePackage.advanceBdt : 0);
       }
       setReceipt(null);
       return next;
@@ -350,7 +354,15 @@ export function ServiceShowcaseAndBooking({
     };
     setCustomConfig(emptyConfig);
     setIsCustomApplied(false);
-    setAdvanceBdt(activePackage.advanceBdt);
+    setAdvanceBdt(activePackage ? activePackage.advanceBdt : 0);
+    setReceipt(null);
+  };
+
+  const handleClearBookingSelection = () => {
+    setSelectedPackageId(null);
+    setIsCustomApplied(false);
+    setAdvanceBdt(0);
+    setErrors({});
     setReceipt(null);
   };
 
@@ -367,6 +379,7 @@ export function ServiceShowcaseAndBooking({
 
   const handleApplyCustomToBooking = () => {
     if (!customQuote.hasAnySelection) return;
+    setSelectedPackageId(null);
     setIsCustomApplied(true);
     setAdvanceBdt(customQuote.suggestedAdvanceBdt);
     setErrors((prev) => ({ ...prev, packageTitle: undefined, advanceBdt: undefined }));
@@ -436,21 +449,23 @@ export function ServiceShowcaseAndBooking({
   };
 
   const handleDownloadOrderPdfClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    if (!receipt || downloadingPdf) return;
-
-    if (receiptAssets?.pdfUrl) {
-      const ok = triggerBlobUrlDownload(receiptAssets.pdfUrl, receiptAssets.filename);
-      if (ok) {
-        setDownloadFeedback(
-          lang === 'bn'
-            ? `PDF ডাউনলোড হয়েছে (${receiptAssets.filename})`
-            : `PDF downloaded (${receiptAssets.filename})`
-        );
-        return;
-      }
+    if (!receipt) {
+      e.preventDefault();
+      return;
     }
 
+    if (receiptAssets?.pdfUrl) {
+      // Allow the browser's native <a href="blob:..." download="..."> action to execute cleanly!
+      setDownloadFeedback(
+        lang === 'bn'
+          ? `PDF ডাউনলোড হয়েছে (${receiptAssets.filename})`
+          : `PDF downloaded (${receiptAssets.filename})`
+      );
+      return;
+    }
+
+    e.preventDefault();
+    if (downloadingPdf) return;
     setDownloadingPdf(true);
     const freshAssets = await buildServiceOrderReceiptAssets(receipt, lang, data);
     if (freshAssets) {
@@ -458,7 +473,7 @@ export function ServiceShowcaseAndBooking({
       await downloadServiceOrderPdf(receipt, lang, data, freshAssets);
       setDownloadFeedback(
         lang === 'bn'
-          ? `PDF ডাউনলোড হয়েছে (${freshAssets.filename})`
+          ? `PDF ডাউনলোড হয়েছে (${freshAssets.filename})`
           : `PDF downloaded (${freshAssets.filename})`
       );
     }
@@ -466,27 +481,31 @@ export function ServiceShowcaseAndBooking({
   };
 
   const handleDownloadOrderPngClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    if (!receipt || downloadingPdf) return;
+    if (!receipt) {
+      e.preventDefault();
+      return;
+    }
 
-    if (receiptAssets?.pngDataUrl) {
-      triggerBlobUrlDownload(receiptAssets.pngDataUrl, receiptAssets.pngFilename);
+    if (receiptAssets?.pngUrl) {
+      // Allow the browser's native <a href="blob:..." download="..."> action to execute cleanly!
       setDownloadFeedback(
         lang === 'bn'
-          ? `ইমেজ রিসিপ্ট সেভ হয়েছে (${receiptAssets.pngFilename})`
+          ? `ইমেজ রিসিপ্ট সেভ হয়েছে (${receiptAssets.pngFilename})`
           : `Receipt image saved (${receiptAssets.pngFilename})`
       );
       return;
     }
 
+    e.preventDefault();
+    if (downloadingPdf) return;
     setDownloadingPdf(true);
     const freshAssets = await buildServiceOrderReceiptAssets(receipt, lang, data);
     if (freshAssets) {
       setReceiptAssets(freshAssets);
-      triggerBlobUrlDownload(freshAssets.pngDataUrl, freshAssets.pngFilename);
+      triggerBlobUrlDownload(freshAssets.pngUrl || freshAssets.pngDataUrl, freshAssets.pngFilename);
       setDownloadFeedback(
         lang === 'bn'
-          ? `ইমেজ রিসিপ্ট সেভ হয়েছে (${freshAssets.pngFilename})`
+          ? `ইমেজ রিসিপ্ট সেভ হয়েছে (${freshAssets.pngFilename})`
           : `Receipt image saved (${freshAssets.pngFilename})`
       );
     }
@@ -527,8 +546,8 @@ export function ServiceShowcaseAndBooking({
             </h2>
             <p className="mt-2.5 text-xs leading-relaxed text-[#575A63] sm:text-sm dark:text-[#A4A8B4]">
               {lang === 'bn'
-                ? 'গ্রাফিক ডিজাইন, ভিডিও এডিটিং, ফেসবুক পেইজ সেটআপ বা ওয়েবসাইট—সব কাজ সরাসরি সম্পন্ন করা হয়। নিচে আমাদের কাজের বাস্তব নমুনা দেখে রেডি প্যাকেজ বা কাস্টম সার্ভিস অর্ডার করে বিকাশ/নগদ (01752736311) নম্বরে Send Money করলেই WhatsApp কনফার্মেশন ও পেন্ডিং রিসিপ্ট পাবেন।'
-                : 'Every graphic design, video edit, Facebook page setup & web build is handled directly with precision. Review our delivered work samples below, choose a package or customize your own, Send Money to 01752736311 (bKash/Nagad), and get your instant pending verification receipt.'}
+                ? 'গ্রাফিক ডিজাইন, ভিডিও এডিটিং, ফেসবুক পেইজ সেটআপ বা ওয়েবসাইট—সব কাজ সরাসরি সম্পন্ন করা হয়। নিচে আমাদের কাজের বাস্তব নমুনা ও সার্ভিস প্যাকেজ দেখুন; কেবল কোনো সার্ভিস অর্ডার বা কাস্টম বুকিং সিলেক্ট করলেই অগ্রিম বুকিং অপশন চালু হবে।'
+                : 'Every graphic design, video edit, Facebook page setup & web build is handled directly with precision. Explore delivered work samples, ready packages or custom options below—advance booking opens only when you select a service.'}
             </p>
           </div>
 
@@ -1642,7 +1661,8 @@ export function ServiceShowcaseAndBooking({
           )}
         </div>
 
-        {/* PART 3: ADVANCE BOOKING & VERIFIED PAYMENT DESK (bKash & Nagad Only · 01752736311) */}
+        {/* PART 3: ADVANCE BOOKING & VERIFIED PAYMENT DESK — Only shown once a service is chosen (or receipt issued) */}
+        {(hasSelectedService || receipt !== null) && (
         <div
           ref={bookingDeskRef}
           id="advance-booking"
@@ -1845,6 +1865,18 @@ export function ServiceShowcaseAndBooking({
                     </span>
                   </div>
                 </div>
+                {!receipt && (
+                  <button
+                    type="button"
+                    data-testid="clear-selected-service-btn"
+                    onClick={handleClearBookingSelection}
+                    className="mt-3 w-full rounded-lg border border-[#DFD8CA] px-3 py-1.5 text-center text-[11.5px] font-semibold text-[#686C77] transition-colors hover:border-[#9E7322] hover:text-[#111318] dark:border-[#242A36] dark:text-[#9CA1AE] dark:hover:text-white"
+                  >
+                    {lang === 'bn'
+                      ? 'সার্ভিস নির্বাচন বাতিল করুন (বুকিং না করলে বন্ধ রাখুন)'
+                      : 'Cancel Selected Service (Close Advance Desk)'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -2332,7 +2364,7 @@ export function ServiceShowcaseAndBooking({
                         </a>
 
                         <a
-                          href={receiptAssets?.pngDataUrl || '#'}
+                          href={receiptAssets?.pngUrl || receiptAssets?.pngDataUrl || '#'}
                           download={
                             receiptAssets?.pngFilename ||
                             `${isReceived ? 'Payment_Received_Receipt' : 'Pending_Order_Receipt'}_${receipt.orderId}.png`
@@ -2378,12 +2410,17 @@ export function ServiceShowcaseAndBooking({
 
                       <button
                         type="button"
-                        onClick={() => setReceipt(null)}
+                        onClick={() => {
+                          setReceipt(null);
+                          if (!hasSelectedService) {
+                            setSelectedPackageId(null);
+                          }
+                        }}
                         className="mt-3 w-full py-2 text-center text-xs font-semibold text-[#C7C2B6] underline-offset-4 hover:text-[#E5C158] hover:underline"
                       >
                         {lang === 'bn'
-                          ? 'নতুন আরেকটি সার্ভিস অর্ডার বা সম্পাদনা করুন'
-                          : 'Place another booking or edit order details'}
+                          ? 'নতুন আরেকটি সার্ভিস অর্ডার বা রিসিপ্ট বন্ধ করুন'
+                          : 'Place another booking or close receipt'}
                       </button>
                     </div>
                   );
@@ -2392,6 +2429,7 @@ export function ServiceShowcaseAndBooking({
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Work Reference Case Inspection Modal */}

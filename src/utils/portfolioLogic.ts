@@ -1694,10 +1694,19 @@ export function triggerBlobUrlDownload(url: string, filename: string): boolean {
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;
+    link.rel = 'noopener';
     link.style.display = 'none';
     document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
+    window.setTimeout(() => {
+      try {
+        if (link.parentNode) {
+          link.parentNode.removeChild(link);
+        }
+      } catch {
+        // Ignore cleanup failures
+      }
+    }, 1200);
     return true;
   } catch {
     return false;
@@ -1723,11 +1732,18 @@ export async function downloadMeetingReceiptPng(
   try {
     const canvas = await renderMeetingMemoCanvas(receipt, lang);
     if (!canvas) return false;
+    const filename = `Memo_Receipt_${receipt.receiptId}_Ibrahim_ProfileHub.png`;
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((b) => resolve(b), 'image/png');
+    });
+    if (blob) {
+      const blobUrl = URL.createObjectURL(blob);
+      const ok = triggerBlobUrlDownload(blobUrl, filename);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 6000);
+      return ok;
+    }
     const pngUrl = canvas.toDataURL('image/png');
-    return triggerBlobUrlDownload(
-      pngUrl,
-      `Memo_Receipt_${receipt.receiptId}_Ibrahim_ProfileHub.png`
-    );
+    return triggerBlobUrlDownload(pngUrl, filename);
   } catch {
     return false;
   }

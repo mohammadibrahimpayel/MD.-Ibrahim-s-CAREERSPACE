@@ -1230,6 +1230,7 @@ export interface ServiceOrderReceiptAssets {
   pdfBytes: Uint8Array;
   pdfUrl: string;
   pdfDataUrl: string;
+  pngUrl: string;
   pngDataUrl: string;
   filename: string;
   pngFilename: string;
@@ -1304,7 +1305,7 @@ export async function renderServiceOrderReceiptCanvas(
   if (document.fonts?.ready) {
     await Promise.race([
       document.fonts.ready.catch(() => {}),
-      new Promise<void>((resolve) => setTimeout(resolve, 300)),
+      new Promise<void>((resolve) => setTimeout(resolve, 120)),
     ]);
   }
 
@@ -1336,26 +1337,35 @@ export async function renderServiceOrderReceiptCanvas(
   ctx.fillStyle = '#D4AF37';
   ctx.fillRect(36, 266, canvas.width - 72, 6);
 
-  // Optional Emblem with quick timeout so downloads never stall
+  // Optional Emblem loaded via same-origin Blob URL so canvas never taints on toDataURL/toBlob
   try {
-    await new Promise<void>((resolve) => {
-      const emblem = new Image();
-      emblem.crossOrigin = 'anonymous';
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        if (emblem.complete && emblem.naturalWidth > 0) {
-          ctx.drawImage(emblem, 84, 86, 92, 92);
-        }
-        resolve();
-      };
-      const timer = setTimeout(finish, 500);
-      emblem.onload = finish;
-      emblem.onerror = finish;
-      emblem.src = resolvePublicAssetUrl('/assets/brand/md-ibrahim-emblem.png');
-    });
+    const emblemUrl = resolvePublicAssetUrl('/assets/brand/md-ibrahim-emblem.png');
+    const emblemRes = await Promise.race([
+      fetch(emblemUrl, { credentials: 'same-origin' }).catch(() => null),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 350)),
+    ]);
+    if (emblemRes && emblemRes.ok) {
+      const emblemBlob = await emblemRes.blob();
+      const emblemObjectUrl = URL.createObjectURL(emblemBlob);
+      await new Promise<void>((resolve) => {
+        const emblem = new Image();
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (emblem.complete && emblem.naturalWidth > 0) {
+            ctx.drawImage(emblem, 84, 86, 92, 92);
+          }
+          URL.revokeObjectURL(emblemObjectUrl);
+          resolve();
+        };
+        const timer = setTimeout(finish, 300);
+        emblem.onload = finish;
+        emblem.onerror = finish;
+        emblem.src = emblemObjectUrl;
+      });
+    }
   } catch {
     // Ignore emblem load issues
   }
@@ -1627,6 +1637,10 @@ export async function buildServiceOrderReceiptAssets(
 
     const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
     const pngDataUrl = canvas.toDataURL('image/png');
+    const pngBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((b) => resolve(b), 'image/png');
+    });
+    const pngUrl = pngBlob ? URL.createObjectURL(pngBlob) : pngDataUrl;
     const base64 = jpegDataUrl.split(',')[1];
     if (!base64) return null;
 
@@ -1648,6 +1662,7 @@ export async function buildServiceOrderReceiptAssets(
       pdfBytes,
       pdfUrl,
       pdfDataUrl,
+      pngUrl,
       pngDataUrl,
       filename: `${prefix}_${receipt.orderId}.pdf`,
       pngFilename: `${prefix}_${receipt.orderId}.png`,

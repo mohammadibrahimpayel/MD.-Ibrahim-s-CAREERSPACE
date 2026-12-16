@@ -895,16 +895,29 @@ export function MeetingScheduler({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleDownloadMemoPdf()}
-                        disabled={pdfGenerating}
-                        data-testid="download-memo-pdf-btn"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        {lang === 'bn' ? 'রিসিপ্ট PDF ডাউনলোড' : 'Download Memo PDF'}
-                      </button>
+                      {pdfAssets?.pdfUrl ? (
+                        <a
+                          href={pdfAssets.pdfUrl}
+                          download={pdfAssets.filename}
+                          onClick={() => setPdfDownloaded(true)}
+                          data-testid="download-memo-pdf-btn"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          {lang === 'bn' ? 'রিসিপ্ট PDF ডাউনলোড' : 'Download Memo PDF'}
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadMemoPdf()}
+                          disabled={pdfGenerating}
+                          data-testid="download-memo-pdf-btn"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          {lang === 'bn' ? 'রিসিপ্ট PDF ডাউনলোড' : 'Download Memo PDF'}
+                        </button>
+                      )}
                       {pdfAssets?.previewDataUrl && (
                         <button
                           type="button"
