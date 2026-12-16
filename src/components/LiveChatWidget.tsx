@@ -38,6 +38,7 @@ import {
   generateHumanVoiceCallReply,
   generateInstantSupportReply,
   getAssistantPersonaByStep,
+  isStaticHostingRuntime,
   LIVE_CHAT_BRAND_NAME,
   parseChatBlocks,
   parseJsonResponseSafe,
@@ -310,6 +311,10 @@ export function LiveChatWidget({
   }, []);
 
   useEffect(() => {
+    if (isStaticHostingRuntime()) {
+      setGeminiConfigured(false);
+      return;
+    }
     let active = true;
     fetch('/api/health')
       .then((res) =>
@@ -918,6 +923,8 @@ export function LiveChatWidget({
     const cached = ttsClientCacheRef.current.get(cacheKey);
     if (cached) return cached;
 
+    if (isStaticHostingRuntime() || !geminiConfigured) return null;
+
     const existing = inFlightTtsRef.current.get(cacheKey);
     if (existing) return existing;
 
@@ -979,6 +986,8 @@ export function LiveChatWidget({
     const cacheKey = `${targetLang}:${callStyle}:${activePersona.id}:${activePersona.voiceGender}:${clean}`;
     // If complete audio is already cached/in-flight on client or stream returned 204/404, use /api/tts directly
     if (
+      isStaticHostingRuntime() ||
+      !geminiConfigured ||
       streamDisabledRef.current ||
       ttsClientCacheRef.current.has(cacheKey) ||
       inFlightTtsRef.current.has(cacheKey)

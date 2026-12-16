@@ -39,10 +39,9 @@ Bilingual (**Bengali & English**) executive portfolio, interactive Curriculum Vi
 
 ## GitHub Pages Deployment (100% Static Web Ready)
 
-This repository is configured to build and open cleanly on **GitHub Pages** under **any** repository name or custom domain using relative `./` asset paths, `.nojekyll`, and `404.html` SPA fallback:
+This repository is configured to work on **GitHub Pages** without white screens or 404 errors under any GitHub Pages setting:
 
-1. Push your code to the `main` or `master` branch on GitHub.
-2. In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions** *(do not choose "Deploy from a branch", because raw `.tsx` source files must be compiled by Vite first)*.
-3. GitHub Actions (`.github/workflows/deploy.yml`) automatically installs dependencies on Node 22, runs TypeScript lint & unit tests, builds `dist/`, and publishes your live website URL.
+- **Option A — GitHub Actions (Recommended)**: Push to `main`/`master` and choose **Settings → Pages → Build and deployment → Source → GitHub Actions**. `.github/workflows/deploy.yml` runs lint, unit tests, builds `dist/`, preserves the SPA `404.html` redirect & `.nojekyll`, and deploys automatically.
+- **Option B — Deploy from a branch (`main` → `/docs` or `/ (root)`)**: Pre-built production assets are mirrored in `docs/`, and root `index.html` automatically forwards raw `.github.io` root requests to `./docs/` so the site renders even if GitHub Pages is pointed at `main / (root)`.
 
 > **Direct WhatsApp & Automatic Receipt Delivery**: Service advance bookings (bKash / Nagad Send Money to `01752736311`) and meeting requests automatically format a verified confirmation directly to `+8801752736311` on WhatsApp and generate an instant on-screen & downloadable A4 PDF receipt (works 100% on static GitHub Pages too).

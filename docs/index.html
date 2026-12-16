@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Ibrahim ProfileHub — Official CV, Visiting Card, Portfolio & Career Profile</title>
+    <link rel="icon" type="image/png" href="./assets/brand/md-ibrahim-emblem.png" />
+    <script>
+      (function () {
+        var host = (window.location.hostname || '').toLowerCase();
+        if (!host.endsWith('.github.io')) return;
+        var p = window.location.pathname || '/';
+        var segs = p.split('/').filter(Boolean);
+        if (segs.length === 1 && !p.endsWith('/') && !/\.[a-z0-9]+$/i.test(p)) {
+          window.location.replace(
+            p + '/' + (window.location.search || '') + (window.location.hash || '')
+          );
+          return;
+        }
+        if (segs.length >= 2 && segs[1] === 'docs' && !p.endsWith('/') && !/\.[a-z0-9]+$/i.test(p)) {
+          window.location.replace(
+            p + '/' + (window.location.search || '') + (window.location.hash || '')
+          );
+        }
+      })();
+    </script>
+    <meta name="description" content="Ibrahim ProfileHub — Md. Ibrahim's Official CV, Digital Visiting Card, Portfolio, RNI Graphics, 24/7 Scheduling & Ibrahim's Instant Desk Support." />
+    <meta property="og:title" content="Ibrahim ProfileHub — Official CV, Visiting Card, Portfolio & Career Profile" />
+    <meta property="og:description" content="Ibrahim ProfileHub — Md. Ibrahim's Official CV, Digital Visiting Card, Portfolio, RNI Graphics & Complete Career Profile." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-BwWt7qzi.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B5KuaUgO.css">
+  </head>
+  <body class="bg-[#F6F4EF] text-[#111318] antialiased dark:bg-[#07090D] dark:text-[#F4F1EA]">
+    <div id="root"></div>
+    <script>
+      (function () {
+        var host = (window.location.hostname || '').toLowerCase();
+        if (!host.endsWith('.github.io')) return;
+        if (!document.querySelector('script[src="/src/main.tsx"]')) return;
+        var p = window.location.pathname || '/';
+        if (p.indexOf('/docs/') !== -1) return;
+        var segs = p.split('/').filter(Boolean);
+        var repoRoot = segs.length > 0 ? '/' + segs[0] + '/' : '/';
+        window.location.replace(
+          repoRoot + 'docs/' + (window.location.search || '') + (window.location.hash || '')
+        );
+      })();
+    </script>
+  </body>
+</html>

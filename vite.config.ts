@@ -12,8 +12,9 @@ export default defineConfig(({command}) => {
       react(),
       tailwindcss(),
       // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds, and writes GitHub Pages .nojekyll + 404.html fallback.
+      // "/src/assets/images/..." still resolve in production builds,
+      // writes .nojekyll, preserves 404.html redirect, and syncs docs/
+      // so GitHub Pages works via GitHub Actions, /docs, or /(root).
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -22,6 +23,7 @@ export default defineConfig(({command}) => {
             return;
           }
           const distDir = path.resolve(rootDir, 'dist');
+          const docsDir = path.resolve(rootDir, 'docs');
           const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -29,10 +31,14 @@ export default defineConfig(({command}) => {
           }
           if (fs.existsSync(distDir)) {
             fs.writeFileSync(path.join(distDir, '.nojekyll'), '', 'utf-8');
-            const indexHtml = path.join(distDir, 'index.html');
             const fallback404 = path.join(distDir, '404.html');
-            if (fs.existsSync(indexHtml)) {
-              fs.copyFileSync(indexHtml, fallback404);
+            const public404 = path.join(rootDir, 'public/404.html');
+            if (fs.existsSync(public404)) {
+              fs.copyFileSync(public404, fallback404);
+            }
+            if (!process.env.GITHUB_ACTIONS) {
+              fs.rmSync(docsDir, {recursive: true, force: true});
+              fs.cpSync(distDir, docsDir, {recursive: true, force: true});
             }
           }
         },

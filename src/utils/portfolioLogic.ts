@@ -27,6 +27,14 @@ export function resolvePublicAssetUrl(
   return `${normalizedBase}${assetUrl.slice(1)}`;
 }
 
+export function isStaticHostingRuntime(hostname?: string): boolean {
+  const host =
+    hostname ??
+    (typeof window !== 'undefined' ? window.location.hostname || '' : '');
+  const lower = host.toLowerCase();
+  return lower.endsWith('.github.io') || lower === 'github.io';
+}
+
 export type MeetingMode = 'zoom' | 'offline';
 
 export interface MeetingFormValues {
@@ -3150,7 +3158,10 @@ export async function downloadCvPdf(
   filename = 'Curriculum_Vitae_Md_Ibrahim.pdf'
 ): Promise<boolean> {
   const resolvedPreferred = resolvePublicAssetUrl(preferredUrl);
-  const urlsToTry = [resolvedPreferred, '/api/cv/download'].filter(Boolean);
+  const urlsToTry = [
+    resolvedPreferred,
+    isStaticHostingRuntime() ? '' : '/api/cv/download',
+  ].filter(Boolean);
 
   for (const url of urlsToTry) {
     try {

@@ -6,11 +6,15 @@
     <title>Ibrahim ProfileHub</title>
     <script>
       (function () {
-        var host = window.location.hostname || '';
-        var segments = (window.location.pathname || '/').split('/').filter(Boolean);
-        var target = './';
+        var host = (window.location.hostname || '').toLowerCase();
+        var pathname = window.location.pathname || '/';
+        var segments = pathname.split('/').filter(Boolean);
+        var target = '/';
         if (host.endsWith('.github.io') && segments.length > 0) {
           target = '/' + segments[0] + '/';
+          if (segments[1] === 'docs') {
+            target = '/' + segments[0] + '/docs/';
+          }
         }
         window.location.replace(
           target + (window.location.search || '') + (window.location.hash || '')

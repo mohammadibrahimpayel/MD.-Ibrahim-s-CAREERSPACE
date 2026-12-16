@@ -8,6 +8,7 @@ import {
   type ThemeMode,
 } from './data/portfolioData';
 import {
+  isStaticHostingRuntime,
   mergePortfolioDataWithDefaults,
   parseJsonResponseSafe,
   type MeetingMode,
@@ -95,6 +96,7 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
+    if (isStaticHostingRuntime()) return;
     let active = true;
     fetch('/api/portfolio')
       .then((res) =>
@@ -158,6 +160,7 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+    if (isStaticHostingRuntime()) return;
     await fetch('/api/portfolio', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -172,6 +175,7 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+    if (isStaticHostingRuntime()) return;
     await fetch('/api/portfolio', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },

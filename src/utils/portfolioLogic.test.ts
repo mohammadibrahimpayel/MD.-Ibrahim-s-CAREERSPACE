@@ -35,6 +35,7 @@ import {
   getContactEmails,
   getHiringRoleTrackById,
   HIRING_ROLE_TRACKS,
+  isStaticHostingRuntime,
   isValidPdfBytes,
   LIVE_CHAT_BRAND_NAME,
   mapTwilioDigitToQuery,
@@ -1169,6 +1170,17 @@ test('Strict English language purity: zero Bengali script leaks in English portf
     assert.equal(BANGLA_SCRIPT.test(voiceReply.text), false, `EN voice leaked Bangla for: ${prompt}`);
   }
 });
+
+test('isStaticHostingRuntime identifies GitHub Pages static hosts cleanly', () => {
+  assert.equal(isStaticHostingRuntime('mohammadibrahim.github.io'), true);
+  assert.equal(isStaticHostingRuntime('github.io'), true);
+  assert.equal(isStaticHostingRuntime('localhost'), false);
+  assert.equal(
+    isStaticHostingRuntime('ais-dev-uwfpigt4cbbbgxtk3xqjds-894935699422.asia-east1.run.app'),
+    false
+  );
+});
+
 
 
 

@@ -39,6 +39,7 @@ import {
   downloadMeetingReceiptPdf,
   downloadMeetingReceiptPng,
   getContactEmails,
+  isStaticHostingRuntime,
   normalizeExternalUrl,
   parseJsonResponseSafe,
   resolvePublicAssetUrl,
@@ -308,7 +309,8 @@ export function MeetingScheduler({
     });
 
     // Persist record on server & trigger optional background WhatsApp/SMS alert when configured
-    void fetch('/api/meeting-request', {
+    if (!isStaticHostingRuntime()) {
+      void fetch('/api/meeting-request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -340,6 +342,7 @@ export function MeetingScheduler({
       .catch(() => {
         // Offline/static GitHub Pages mode keeps automatic direct WhatsApp handoff & PDF cleanly
       });
+    }
   };
 
   const confirmedSummary = confirmedReceipt?.whatsappReceiptText ?? null;
