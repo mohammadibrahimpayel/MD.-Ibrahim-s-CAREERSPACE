@@ -5,11 +5,20 @@ import {
   buildChatHistoryPayload,
   buildChatTranscriptSummary,
   buildEmailMailtoUrl,
+  buildMeetingCalendarIcs,
+  buildMeetingReceipt,
+  buildMeetingReceiptHtml,
+  buildMeetingSmsText,
   buildMeetingSummaryText,
   buildAiCallbackGreeting,
   buildCallLanguageSwitchedMessage,
+  buildInterviewShareText,
   buildPrintableCvHtml,
+  buildSinglePagePdfFromJpeg,
+  buildSmsUrl,
+  buildVCardContent,
   buildVoiceCallGreeting,
+  buildWhatsAppReceiptMessage,
   buildWhatsAppUrl,
   CHAT_ASSISTANT_PERSONAS,
   computeInitials,
@@ -24,6 +33,8 @@ import {
   generateInstantSupportReply,
   getAssistantPersonaByStep,
   getContactEmails,
+  getHiringRoleTrackById,
+  HIRING_ROLE_TRACKS,
   isValidPdfBytes,
   LIVE_CHAT_BRAND_NAME,
   mapTwilioDigitToQuery,
@@ -34,6 +45,7 @@ import {
   parseChatBlocks,
   parseJsonResponseSafe,
   preparePhoneSpeechText,
+  resolvePublicAssetUrl,
   stripMarkdownForSpeech,
   validateCallbackPhone,
   validateMeetingForm,
@@ -430,42 +442,60 @@ test('getContactEmails returns both verified Gmail addresses across chat, merge,
   assert.ok(cvHtml.includes('rnigraphicsbd@gmail.com'));
 });
 
-test('Live Chat assistant personas include Mrs. Mitu Akter Airin primarily and occasionally Mrs. Toha and Ibrat', () => {
+test('Live Chat assistant personas include male representatives Aryan Mahmud, Tahmid Hasan & Rayan Chowdhury with male voice only', () => {
   const bnNames = CHAT_ASSISTANT_PERSONAS.map((p) => p.name.bn);
   assert.deepEqual(bnNames, [
-    'মিসেস মিতু আক্তার আইরিন',
-    'মিসেস তোহা',
-    'ইবরাত',
+    'আরিয়ান মাহমুদ',
+    'তাহমিদ হাসান',
+    'রায়ান চৌধুরী',
   ]);
+  assert.equal(
+    CHAT_ASSISTANT_PERSONAS.every((p) => p.voiceGender === 'male'),
+    true
+  );
 
-  assert.equal(getAssistantPersonaByStep(0).name.bn, 'মিসেস মিতু আক্তার আইরিন');
+  assert.equal(getAssistantPersonaByStep(0).name.bn, 'আরিয়ান মাহমুদ');
   const seenIds = new Set(
     [0, 1, 2, 3, 4, 5].map((step) => getAssistantPersonaByStep(step).id)
   );
-  assert.equal(seenIds.has('airin'), true);
-  assert.equal(seenIds.has('toha'), true);
-  assert.equal(seenIds.has('ibrat'), true);
+  assert.equal(seenIds.has('primary'), true);
+  assert.equal(seenIds.has('secondary'), true);
+  assert.equal(seenIds.has('tertiary'), true);
 
   const idReplyBn = generateInstantSupportReply(
     'আপনার নাম কি?',
     'bn',
     DEFAULT_PORTFOLIO_DATA,
-    'মিসেস মিতু আক্তার আইরিন'
+    'আরিয়ান মাহমুদ'
   );
   assert.ok(idReplyBn.text.includes('মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট'));
-  assert.ok(idReplyBn.text.includes('মিসেস মিতু আক্তার আইরিন'));
+  assert.ok(idReplyBn.text.includes('আরিয়ান মাহমুদ'));
 
-  const idReplyToha = generateInstantSupportReply(
+  const idReplySecondary = generateInstantSupportReply(
     'Who are you?',
     'en',
     DEFAULT_PORTFOLIO_DATA,
-    'Mrs. Toha'
+    'Tahmid Hasan'
   );
-  assert.ok(idReplyToha.text.includes('Mrs. Toha'));
-  assert.ok(idReplyToha.text.includes('Mohammad Ibrahim'));
+  assert.ok(idReplySecondary.text.includes('Tahmid Hasan'));
+  assert.ok(idReplySecondary.text.includes('Mohammad Ibrahim'));
+
+  const mergedWithLegacyPersonas = mergePortfolioDataWithDefaults({
+    assistantPersonas: [
+      {
+        id: 'primary',
+        name: { en: 'Nadia Rahman', bn: 'নাদিয়া রহমান' },
+        title: { en: 'Lead Coordinator', bn: 'লিড কো-অর্ডিনেটর' },
+        voiceGender: 'female',
+      },
+    ],
+  });
+  assert.equal(mergedWithLegacyPersonas.assistantPersonas?.[0]?.name.en, 'Aryan Mahmud');
+  assert.equal(mergedWithLegacyPersonas.assistantPersonas?.[0]?.voiceGender, 'male');
+  assert.equal(mergedWithLegacyPersonas.assistantPersonas?.length, 3);
 });
 
-test('24/7 voice call helpers strip markdown, format duration, and generate bilingual assistant greetings', () => {
+test('24/7 voice call helpers strip markdown, format duration, and generate bilingual male assistant greetings', () => {
   const cleaned = stripMarkdownForSpeech(
     'Hello **Md. Ibrahim**\n- Graphic Design\n- See https://example.com/cv.pdf\n*Fast* turnaround'
   );
@@ -475,13 +505,13 @@ test('24/7 voice call helpers strip markdown, format duration, and generate bili
   assert.ok(cleaned.includes('Graphic Design'));
   assert.ok(cleaned.includes('Fast turnaround'));
 
-  const bnGreeting = buildVoiceCallGreeting('bn', 'মিসেস মিতু আক্তার আইরিন');
-  assert.ok(bnGreeting.includes('মিসেস মিতু আক্তার আইরিন'));
+  const bnGreeting = buildVoiceCallGreeting('bn', 'আরিয়ান মাহমুদ');
+  assert.ok(bnGreeting.includes('আরিয়ান মাহমুদ'));
   assert.ok(bnGreeting.includes('মোহাম্মদ ইব্রাহিমের'));
   assert.ok(bnGreeting.includes('২৪/৭'));
 
-  const enGreeting = buildVoiceCallGreeting('en', 'Ibrat');
-  assert.ok(enGreeting.includes('Ibrat'));
+  const enGreeting = buildVoiceCallGreeting('en', 'Aryan Mahmud');
+  assert.ok(enGreeting.includes('Aryan Mahmud'));
   assert.ok(enGreeting.includes('Mohammad Ibrahim'));
   assert.ok(enGreeting.includes('24/7'));
 
@@ -509,26 +539,26 @@ test('validateCallbackPhone normalizes Bengali & ASCII digits and buildAiCallbac
 
   const greetBn = buildAiCallbackGreeting(
     'bn',
-    'মিসেস মিতু আক্তার আইরিন',
+    'নাদিয়া রহমান',
     '+8801752736311',
     'করিম',
     'অর্ডার, ই-কমার্স ও পেজ সাপোর্ট'
   );
   assert.ok(greetBn.includes('+8801752736311'));
   assert.ok(greetBn.includes('করিম'));
-  assert.ok(greetBn.includes('মিসেস মিতু আক্তার আইরিন'));
+  assert.ok(greetBn.includes('নাদিয়া রহমান'));
   assert.ok(greetBn.includes('অর্ডার, ই-কমার্স ও পেজ সাপোর্ট'));
   assert.ok(greetBn.includes('এআই কাস্টমার কেয়ার'));
 
   const greetEn = buildAiCallbackGreeting(
     'en',
-    'Mrs. Toha',
+    'Zarin Tasnim',
     '01752736311',
     undefined,
     '24/7 Customer Care'
   );
   assert.ok(greetEn.includes('01752736311'));
-  assert.ok(greetEn.includes('Mrs. Toha'));
+  assert.ok(greetEn.includes('Zarin Tasnim'));
   assert.ok(greetEn.includes('24/7 AI Customer Care'));
   assert.ok(greetEn.includes('24/7 Customer Care'));
 });
@@ -547,8 +577,8 @@ test('normalizeToE164Phone converts local BD and international numbers to E.164 
   assert.equal(checkedBn.e164, '+8801752736311');
 
   assert.equal(
-    escapeXml('Hi <Airin> & "Ibrahim" \'24/7\''),
-    'Hi &lt;Airin&gt; &amp; &quot;Ibrahim&quot; &apos;24/7&apos;'
+    escapeXml('Hi <Nadia> & "Ibrahim" \'24/7\''),
+    'Hi &lt;Nadia&gt; &amp; &quot;Ibrahim&quot; &apos;24/7&apos;'
   );
 });
 
@@ -579,9 +609,9 @@ test('NFC/NFD Bangla keyboard inputs (য়/ড়/ঢ়) match Bangla services, educat
   );
   assert.ok(nfcCallback.text.includes('+8809611525249'));
 
-  const switchMsg = buildCallLanguageSwitchedMessage('bn', 'মিসেস মিতু আক্তার আইরিন');
+  const switchMsg = buildCallLanguageSwitchedMessage('bn', 'নাদিয়া রহমান');
   assert.ok(switchMsg.includes('বাংলায় কথা বলছি'));
-  assert.ok(switchMsg.includes('মিসেস মিতু আক্তার আইরিন'));
+  assert.ok(switchMsg.includes('নাদিয়া রহমান'));
 });
 
 test('CUSTOMER_CARE_TOPICS and mapTwilioDigitToQuery support bilingual IVR keypad & department selection', () => {
@@ -613,17 +643,17 @@ test('preparePhoneSpeechText formats Bangla 24/7, strips emojis, and spaces phon
   assert.ok(bnSpeech.includes('01752 736 311'));
   assert.ok(bnSpeech.includes('09611 525 249'));
 
-  const greeting = buildVoiceCallGreeting('bn', 'মিসেস মিতু আক্তার আইরিন');
+  const greeting = buildVoiceCallGreeting('bn', 'নাদিয়া রহমান');
   assert.ok(greeting.startsWith('হ্যালো?'));
 });
 
 test('generateHumanVoiceCallReply speaks naturally without markdown or click-button phrasing', () => {
-  const cvVoice = generateHumanVoiceCallReply('সিভি দেখতে চাই', 'bn', DEFAULT_PORTFOLIO_DATA, 'মিসেস মিতু আক্তার আইরিন');
+  const cvVoice = generateHumanVoiceCallReply('সিভি দেখতে চাই', 'bn', DEFAULT_PORTFOLIO_DATA, 'নাদিয়া রহমান');
   assert.equal(cvVoice.text.includes('**'), false);
   assert.equal(cvVoice.text.includes('বাটনে ক্লিক'), false);
   assert.ok(cvVoice.text.includes('সিভি'));
 
-  const rateVoice = generateHumanVoiceCallReply('রেট ও সময়', 'bn', DEFAULT_PORTFOLIO_DATA, 'মিসেস মিতু আক্তার আইরিন');
+  const rateVoice = generateHumanVoiceCallReply('রেট ও সময়', 'bn', DEFAULT_PORTFOLIO_DATA, 'নাদিয়া রহমান');
   assert.ok(rateVoice.text.includes('চব্বিশ ঘণ্টায়'));
   assert.ok(rateVoice.text.includes('দুই থেকে চার দিনে'));
 });
@@ -631,7 +661,7 @@ test('generateHumanVoiceCallReply speaks naturally without markdown or click-but
 test('buildAiCallbackGreeting announces dedicated app 24/7 callback number and prepares speech spacing for both numbers', () => {
   const bnCallback = buildAiCallbackGreeting(
     'bn',
-    'মিসেস মিতু আক্তার আইরিন',
+    'নাদিয়া রহমান',
     '01752736311',
     'রফিক',
     'ওয়েবসাইট, গ্রাফিক ডিজাইন ও ভিডিও',
@@ -647,7 +677,7 @@ test('buildAiCallbackGreeting announces dedicated app 24/7 callback number and p
 
   const enCallback = buildAiCallbackGreeting(
     'en',
-    'Mrs. Mitu Akter Airin',
+    'Nadia Rahman',
     '+8801752736311',
     'Karim',
     '24/7 Customer Care',
@@ -658,9 +688,9 @@ test('buildAiCallbackGreeting announces dedicated app 24/7 callback number and p
   assert.ok(enCallback.includes("app's 24/7 number"));
 });
 
-test("DEFAULT_PORTFOLIO_DATA.profile.brandTitle uses Md. Ibrahim's CAREERSPACE and upgrades legacy defaults", () => {
-  assert.equal(DEFAULT_PORTFOLIO_DATA.profile.brandTitle.en, "Md. Ibrahim's CAREERSPACE");
-  assert.equal(DEFAULT_PORTFOLIO_DATA.profile.brandTitle.bn, "Md. Ibrahim's CAREERSPACE");
+test("DEFAULT_PORTFOLIO_DATA.profile.brandTitle uses Ibrahim ProfileHub and upgrades legacy defaults", () => {
+  assert.equal(DEFAULT_PORTFOLIO_DATA.profile.brandTitle.en, 'Ibrahim ProfileHub');
+  assert.equal(DEFAULT_PORTFOLIO_DATA.profile.brandTitle.bn, 'Ibrahim ProfileHub');
 
   const upgradedLegacy = mergePortfolioDataWithDefaults({
     profile: {
@@ -668,16 +698,478 @@ test("DEFAULT_PORTFOLIO_DATA.profile.brandTitle uses Md. Ibrahim's CAREERSPACE a
       brandTitle: { en: 'Md. Ibrahim', bn: 'মোঃ ইব্রাহিম' },
     },
   });
-  assert.equal(upgradedLegacy.profile.brandTitle.en, "Md. Ibrahim's CAREERSPACE");
-  assert.equal(upgradedLegacy.profile.brandTitle.bn, "Md. Ibrahim's CAREERSPACE");
+  assert.equal(upgradedLegacy.profile.brandTitle.en, 'Ibrahim ProfileHub');
+  assert.equal(upgradedLegacy.profile.brandTitle.bn, 'Ibrahim ProfileHub');
+
+  const upgradedCareerspace = mergePortfolioDataWithDefaults({
+    profile: {
+      ...DEFAULT_PORTFOLIO_DATA.profile,
+      brandTitle: { en: "Md. Ibrahim's CAREERSPACE", bn: "Md. Ibrahim's CAREERSPACE" },
+    },
+  });
+  assert.equal(upgradedCareerspace.profile.brandTitle.en, 'Ibrahim ProfileHub');
+  assert.equal(upgradedCareerspace.profile.brandTitle.bn, 'Ibrahim ProfileHub');
 });
 
-test('LIVE_CHAT_BRAND_NAME uses CAREERSPACE Connect across chat transcripts', () => {
-  assert.equal(LIVE_CHAT_BRAND_NAME, 'CAREERSPACE Connect');
+test("LIVE_CHAT_BRAND_NAME uses Ibrahim's Instant Desk across chat transcripts", () => {
+  assert.equal(LIVE_CHAT_BRAND_NAME, "Ibrahim's Instant Desk");
   const bnSummary = buildChatTranscriptSummary([], 'bn');
   const enSummary = buildChatTranscriptSummary([], 'en');
-  assert.ok(bnSummary.includes('CAREERSPACE Connect'));
-  assert.ok(enSummary.includes('CAREERSPACE Connect'));
+  assert.ok(bnSummary.includes("Ibrahim's Instant Desk"));
+  assert.ok(enSummary.includes("Ibrahim's Instant Desk"));
 });
+
+test('generateHumanVoiceCallReply enables instant directMatch fast-path on core call queries and omits repetitive copy', () => {
+  const cvCall = generateHumanVoiceCallReply('সিভি দেখুন', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(cvCall.directMatch, true);
+  assert.equal(cvCall.text.includes('২০১৬ থেকে'), false);
+  assert.equal(cvCall.text.includes('চাকরি'), false);
+
+  const serviceCall = generateHumanVoiceCallReply('সেবা ও প্রজেক্ট', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(serviceCall.directMatch, true);
+  assert.ok(serviceCall.text.includes('ওয়েবসাইট'));
+  assert.equal(serviceCall.text.includes('২০১৬ থেকে'), false);
+
+  const rateCall = generateHumanVoiceCallReply('রেট ও সময়', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(rateCall.directMatch, true);
+
+  const openCall = generateHumanVoiceCallReply(
+    'একটি কাস্টম থ্রি-ডি ফ্যাশন অ্যানিমেশন বানাতে কেমন টেকনোলজি লাগে?',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(openCall.directMatch, false);
+
+  const greetingReply = generateInstantSupportReply('হ্যালো', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(greetingReply.directMatch, true);
+  assert.equal(greetingReply.text.includes('২০১৬ থেকে'), false);
+  assert.equal(greetingReply.text.includes('চাকরি'), false);
+});
+
+test('resolvePublicAssetUrl resolves /assets paths cleanly for root and MD.-Ibrahim-s-CAREERSPACE repo subpath', () => {
+  assert.equal(
+    resolvePublicAssetUrl('/assets/brand/md-ibrahim-emblem.png', '/'),
+    '/assets/brand/md-ibrahim-emblem.png'
+  );
+  assert.equal(
+    resolvePublicAssetUrl('/assets/brand/md-ibrahim-emblem.png', '/MD.-Ibrahim-s-CAREERSPACE'),
+    '/MD.-Ibrahim-s-CAREERSPACE/assets/brand/md-ibrahim-emblem.png'
+  );
+  assert.equal(
+    resolvePublicAssetUrl('/assets/cv/Curriculum_Vitae_Md_Ibrahim.pdf', '/MD.-Ibrahim-s-CAREERSPACE/'),
+    '/MD.-Ibrahim-s-CAREERSPACE/assets/cv/Curriculum_Vitae_Md_Ibrahim.pdf'
+  );
+  assert.equal(
+    resolvePublicAssetUrl('https://cdn.example.com/photo.jpg', '/MD.-Ibrahim-s-CAREERSPACE/'),
+    'https://cdn.example.com/photo.jpg'
+  );
+  assert.equal(
+    resolvePublicAssetUrl('data:image/png;base64,abc', '/MD.-Ibrahim-s-CAREERSPACE/'),
+    'data:image/png;base64,abc'
+  );
+});
+
+test('Bangla voice greetings and replies omit repetitive জি/জ্বি fillers and smooth English brand phonetics', () => {
+  const bnGreeting = buildVoiceCallGreeting('bn', 'নাদিয়া রহমান');
+  const switchBn = buildCallLanguageSwitchedMessage('bn', 'নাদিয়া রহমান');
+  const cbBn = buildAiCallbackGreeting('bn', 'নাদিয়া রহমান', '+8801752736311');
+
+  for (const line of [bnGreeting, switchBn, cbBn]) {
+    assert.equal(/(?:^|[.!?\s])(?:জি|জ্বি)[,!\s]/.test(line), false);
+  }
+
+  const queries = [
+    'সিভি দেখুন',
+    'সেবা ও প্রজেক্ট',
+    'রেট ও সময়',
+    'হোয়াটসঅ্যাপ ও হটলাইন',
+    'Zoom ও অফলাইন মিটিং',
+  ];
+  for (const q of queries) {
+    const reply = generateHumanVoiceCallReply(q, 'bn', DEFAULT_PORTFOLIO_DATA);
+    assert.equal(/(?:^|[.!?\s])(?:জি|জ্বি)[,!\s]/.test(reply.text), false);
+    assert.equal(reply.directMatch, true);
+  }
+
+  const phonetic = preparePhoneSpeechText(
+    "Ibrahim's Instant Desk ও Ibrahim ProfileHub-এ RNI Graphics, Zoom, PDF CV ও O+ তথ্য পাবেন।",
+    'bn'
+  );
+  assert.ok(phonetic.includes('ইব্রাহিম ইনস্ট্যান্ট ডেস্ক'));
+  assert.ok(phonetic.includes('ইব্রাহিম প্রোফাইল হাব'));
+  assert.ok(phonetic.includes('আর এন আই গ্রাফিক্স'));
+  assert.ok(phonetic.includes('জুম'));
+  assert.ok(phonetic.includes('পিডিএফ সিভি'));
+  assert.ok(phonetic.includes('ও পজিটিভ'));
+});
+
+test("Ibrahim's Instant Desk recruiter quick-replies resolve cleanly in English and Bangla", () => {
+  const cvEn = generateInstantSupportReply('Request CV', 'en', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(cvEn.directMatch, true);
+  assert.ok(cvEn.actions.some((a) => a.type === 'view-cv'));
+
+  const cvBn = generateInstantSupportReply('সিভি চাই', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(cvBn.directMatch, true);
+  assert.ok(cvBn.actions.some((a) => a.type === 'view-cv'));
+
+  const schedEn = generateInstantSupportReply('Schedule Interview', 'en', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(schedEn.directMatch, true);
+  assert.ok(schedEn.actions.some((a) => a.type === 'scroll' && a.targetId === 'schedule'));
+
+  const schedBn = generateInstantSupportReply('ইন্টারভিউ সিডিউল', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(schedBn.directMatch, true);
+  assert.ok(schedBn.actions.some((a) => a.type === 'scroll' && a.targetId === 'schedule'));
+
+  const skillsEn = generateInstantSupportReply('Ask About Skills', 'en', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(skillsEn.directMatch, true);
+  assert.ok(skillsEn.text.includes('Core Technical Skills'));
+
+  const skillsBn = generateInstantSupportReply('দক্ষতা সম্পর্কে', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(skillsBn.directMatch, true);
+  assert.ok(skillsBn.text.includes('কারিগরি দক্ষতা'));
+
+  const contactEn = generateInstantSupportReply('Contact Details', 'en', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(contactEn.directMatch, true);
+  assert.ok(contactEn.text.includes('+8801752736311'));
+
+  const contactBn = generateInstantSupportReply('যোগাযোগ তথ্য', 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.equal(contactBn.directMatch, true);
+  assert.ok(contactBn.text.includes('+8801752736311'));
+});
+
+test('generateInstantSupportReply accurately answers varied questions about Md. Ibrahim and Zoom/offline invitations', () => {
+  const familyReply = generateInstantSupportReply(
+    'ইব্রাহিমের বাবা মায়ের নাম কি এবং রক্তের গ্রুপ কী?',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(familyReply.directMatch, true);
+  assert.ok(familyReply.text.includes('নাছির মিয়া'));
+  assert.ok(familyReply.text.includes('রোকছানা বেগম'));
+  assert.ok(familyReply.text.includes('O+'));
+
+  const banglishFamily = generateInstantSupportReply(
+    'ibrahim er baba ma er nam ki ar boyos koto?',
+    'en',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(banglishFamily.directMatch, true);
+  assert.ok(banglishFamily.text.includes('নাছির মিয়া'));
+  assert.ok(banglishFamily.text.includes('২৪ এপ্রিল ২০০৭'));
+
+  const socialReply = generateInstantSupportReply(
+    'ইব্রাহিমের ফেসবুক, লিংকডইন বা পোর্টফোলিও লিংক দিন',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(socialReply.directMatch, true);
+  assert.ok(socialReply.text.includes('facebook.com/mohammadibrahimpayel1'));
+  assert.ok(socialReply.text.includes('facebook.com/mohammadibrahimeditz'));
+  assert.ok(socialReply.text.includes('facebook.com/rnigraphics'));
+  assert.ok(socialReply.text.includes('linkedin.com/in/mohammad-ibrahim-payel'));
+
+  const skillsReply = generateInstantSupportReply(
+    'ইব্রাহিম কী কী দক্ষতা বা কাজ ভালো পারে?',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(skillsReply.directMatch, true);
+  assert.ok(skillsReply.text.includes('কারিগরি দক্ষতা'));
+  assert.ok(skillsReply.text.includes(DEFAULT_PORTFOLIO_DATA.skills[0].name.bn));
+
+  const zoomReply = generateInstantSupportReply(
+    'আমি সরাসরি অনলাইন Zoom মিটিং ও অফলাইনে দেখা করার আমন্ত্রণ পাঠাতে চাই',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(zoomReply.directMatch, true);
+  assert.ok(zoomReply.text.includes('Zoom'));
+  assert.ok(zoomReply.actions.some((a) => a.type === 'scroll' && a.targetId === 'schedule'));
+});
+
+test('buildMeetingSummaryText and buildMeetingCalendarIcs format Online Zoom and Offline In-Person invites accurately', () => {
+  const zoomSummary = buildMeetingSummaryText(
+    {
+      name: 'Nusrat Jahan',
+      organization: 'Dhaka Creative',
+      contact: '+8801711000000',
+      topic: 'Website Consultation',
+      meetingMode: 'zoom',
+      zoomLink: 'https://zoom.us/j/123456789',
+      date: '2026-12-15',
+      timeSlot: '08:00 PM BST',
+      notes: 'Discuss landing page scope',
+    },
+    'bn'
+  );
+  assert.ok(zoomSummary.includes('অনলাইন (Zoom ভিডিও মিটিং)'));
+  assert.ok(zoomSummary.includes('https://zoom.us/j/123456789'));
+
+  const offlineSummary = buildMeetingSummaryText(
+    {
+      name: 'Kamrul Hasan',
+      organization: 'Port City Trade',
+      contact: '+8801811000000',
+      topic: 'Office Operations',
+      meetingMode: 'offline',
+      meetingLocation: 'Agrabad C/A, Chattogram',
+      date: '2026-12-16',
+      timeSlot: '11:00 AM BST',
+      notes: '',
+    },
+    'en'
+  );
+  assert.ok(offlineSummary.includes('Offline (In-Person Meeting)'));
+  assert.ok(offlineSummary.includes('Agrabad C/A, Chattogram'));
+
+  const ics = buildMeetingCalendarIcs(
+    {
+      name: 'Nusrat Jahan',
+      organization: 'Dhaka Creative',
+      contact: '+8801711000000',
+      topic: 'Website Consultation',
+      meetingMode: 'zoom',
+      zoomLink: 'https://zoom.us/j/123456789',
+      date: '2026-12-15',
+      timeSlot: '08:00 PM BST',
+      notes: '',
+    },
+    'en'
+  );
+  assert.ok(ics.includes('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('DTSTART;TZID=Asia/Dhaka:20261215T200000'));
+  assert.ok(ics.includes('LOCATION:https://zoom.us/j/123456789'));
+});
+
+test('link-optional meeting requests build automatic Ibrahim ProfileHub branded receipts, SMS URLs, and escaped HTML receipts', () => {
+  const noLinkForm = {
+    name: 'Sabbir Ahmed',
+    organization: 'Chattogram Traders',
+    contact: '+8801712345678',
+    topic: 'Website Consultation',
+    meetingMode: 'zoom' as const,
+    zoomLink: '',
+    date: '2026-12-20',
+    timeSlot: '08:00 PM BST',
+    notes: 'No zoom link yet',
+  };
+
+  assert.equal(validateMeetingForm(noLinkForm, 'bn').valid, true);
+
+  const summary = buildMeetingSummaryText(noLinkForm, 'bn', 'CS-20261220-TEST');
+  assert.ok(summary.includes('CS-20261220-TEST'));
+  assert.ok(summary.includes('লিংক ছাড়াই অনুরোধ'));
+
+  const receipt = buildMeetingReceipt(noLinkForm, 'bn', DEFAULT_PORTFOLIO_DATA);
+  assert.ok(receipt.receiptId.startsWith('CS-20261220-'));
+  assert.equal(receipt.brandTitle, 'Ibrahim ProfileHub');
+  assert.ok(receipt.subBrand.includes('RNI Graphics'));
+  assert.equal(receipt.hasCustomZoomLink, false);
+  assert.ok(receipt.locationOrLinkLabel.includes('লিংক ছাড়াই কনফার্মড'));
+
+  const smsText = buildMeetingSmsText(noLinkForm, receipt.receiptId, 'bn');
+  assert.ok(smsText.includes(receipt.receiptId));
+  assert.ok(smsText.includes('Sabbir Ahmed'));
+
+  const smsUrl = buildSmsUrl('+8801752736311', smsText);
+  assert.ok(smsUrl.startsWith('sms:+8801752736311?body='));
+  assert.ok(smsUrl.includes(encodeURIComponent(receipt.receiptId)));
+
+  const html = buildMeetingReceiptHtml(
+    { ...receipt, customerName: '<script>alert(1)</script>' },
+    'en'
+  );
+  assert.equal(html.includes('<script>alert(1)</script>'), false);
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(html.includes(receipt.receiptId));
+});
+
+test('buildSinglePagePdfFromJpeg builds a valid A4 PDF-1.4 binary with exact xref byte offsets', () => {
+  const sampleJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+  const pdf = buildSinglePagePdfFromJpeg(sampleJpeg, 1240, 1754);
+
+  assert.equal(isValidPdfBytes(pdf), true);
+
+  const latin1 = new TextDecoder('latin1').decode(pdf);
+  assert.ok(latin1.startsWith('%PDF-1.4\n'));
+  assert.ok(latin1.includes('/MediaBox [0 0 595.28 841.89]'));
+  assert.ok(latin1.includes('/Width 1240'));
+  assert.ok(latin1.includes('/Height 1754'));
+  assert.ok(latin1.includes('/Filter /DCTDecode'));
+  assert.ok(latin1.includes(`/Length ${sampleJpeg.length}`));
+  assert.ok(latin1.includes('xref\n0 6\n'));
+  assert.ok(latin1.includes('trailer\n<< /Size 6 /Root 1 0 R >>'));
+  assert.ok(latin1.trimEnd().endsWith('%%EOF'));
+
+  const xrefMatch = latin1.match(/xref\n0 6\n0000000000 65535 f \n([\s\S]*?)\ntrailer/);
+  assert.ok(xrefMatch, 'Expected valid xref table');
+  const offsetLines = xrefMatch[1].trim().split('\n');
+  assert.equal(offsetLines.length, 5);
+
+  offsetLines.forEach((line, idx) => {
+    const offset = Number.parseInt(line.slice(0, 10), 10);
+    const expectedHeader = `${idx + 1} 0 obj`;
+    const actualSlice = new TextDecoder('latin1').decode(
+      pdf.slice(offset, offset + expectedHeader.length)
+    );
+    assert.equal(actualSlice, expectedHeader);
+  });
+
+  const cardPdf = buildSinglePagePdfFromJpeg(sampleJpeg, 1050, 600, 360, 205.71);
+  assert.equal(isValidPdfBytes(cardPdf), true);
+  assert.ok(new TextDecoder('latin1').decode(cardPdf).includes('/MediaBox [0 0 360 205.71]'));
+});
+
+test('buildVCardContent formats standard vCard 3.0 with verified phones, hotlines, emails, and socials', () => {
+  const vcf = buildVCardContent(DEFAULT_PORTFOLIO_DATA, 'bn');
+  assert.ok(vcf.startsWith('BEGIN:VCARD\r\nVERSION:3.0\r\n'));
+  assert.ok(vcf.includes('FN:Md. Ibrahim'));
+  assert.ok(vcf.includes('TEL;TYPE=CELL,PREF,VOICE:+8801752736311'));
+  assert.ok(vcf.includes('TEL;TYPE=WORK,VOICE:+8809611525249'));
+  assert.ok(vcf.includes('EMAIL;TYPE=INTERNET,PREF:mohammadibrahimbd23@gmail.com'));
+  assert.ok(vcf.includes('EMAIL;TYPE=INTERNET:rnigraphicsbd@gmail.com'));
+  assert.ok(vcf.includes('linkedin.com/in/mohammad-ibrahim-payel'));
+  assert.ok(vcf.includes('facebook.com/mohammadibrahimeditz'));
+  assert.ok(vcf.includes('facebook.com/rnigraphics'));
+  assert.ok(vcf.includes('URL;TYPE=YouTube:https://www.youtube.com/@mohammadibrahimeditz225'));
+  assert.ok(vcf.trimEnd().endsWith('END:VCARD'));
+});
+
+test('Official YouTube channel and Interview Showcase tracks integrate across chat, merge defaults, and HR share text', () => {
+  assert.equal(
+    DEFAULT_PORTFOLIO_DATA.contact.youtubeChannel,
+    'https://www.youtube.com/@mohammadibrahimeditz225'
+  );
+
+  const merged = mergePortfolioDataWithDefaults({
+    contact: { ...DEFAULT_PORTFOLIO_DATA.contact, youtubeChannel: '' },
+  });
+  assert.equal(
+    merged.contact.youtubeChannel,
+    'https://www.youtube.com/@mohammadibrahimeditz225'
+  );
+
+  const ytReplyBn = generateInstantSupportReply(
+    'ইউটিউব চ্যানেল লিংক দাও',
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+  assert.equal(ytReplyBn.directMatch, true);
+  assert.ok(ytReplyBn.text.includes('https://www.youtube.com/@mohammadibrahimeditz225'));
+
+  assert.equal(HIRING_ROLE_TRACKS.length, 4);
+  assert.equal(getHiringRoleTrackById('creative-media').id, 'creative-media');
+
+  const shareBn = buildInterviewShareText(
+    DEFAULT_PORTFOLIO_DATA,
+    'bn',
+    'https://example.com/#schedule'
+  );
+  assert.ok(shareBn.includes('অফলাইন (অফিস) ও অনলাইন'));
+  assert.ok(shareBn.includes('https://www.youtube.com/@mohammadibrahimeditz225'));
+  assert.equal(shareBn.includes('#schedule'), false);
+});
+
+test('resolvePublicAssetUrl supports relative ./ GitHub Pages builds and buildWhatsAppReceiptMessage formats direct client receipts', () => {
+  assert.equal(
+    resolvePublicAssetUrl('/assets/brand/md-ibrahim-emblem.png', './'),
+    './assets/brand/md-ibrahim-emblem.png'
+  );
+  assert.equal(
+    resolvePublicAssetUrl(
+      '/assets/aistudio/WhatsApp_Image_2025-08-01_at_20.22.55_2de43de6_5f145837.jpg',
+      './'
+    ),
+    './assets/aistudio/WhatsApp_Image_2025-08-01_at_20.22.55_2de43de6_5f145837.jpg'
+  );
+
+  const receiptBn = buildMeetingReceipt(
+    {
+      name: 'রিফাত হোসেন',
+      organization: 'চট্টগ্রাম এন্টারপ্রাইজ',
+      contact: '+8801711223344',
+      topic: 'ওয়েবসাইট ও ব্র্যান্ডিং',
+      meetingMode: 'zoom',
+      zoomLink: '',
+      date: '2026-12-22',
+      timeSlot: '08:00 PM BST',
+      notes: 'লোগো ও ল্যান্ডিং পেজ নিয়ে আলোচনা',
+    },
+    'bn',
+    DEFAULT_PORTFOLIO_DATA
+  );
+
+  assert.ok(receiptBn.whatsappReceiptText.includes(receiptBn.receiptId));
+  assert.ok(receiptBn.whatsappReceiptText.includes('অফিশিয়াল ক্লায়েন্ট মিটিং রিসিপ্ট'));
+  assert.ok(receiptBn.whatsappReceiptText.includes('রিফাত হোসেন'));
+  assert.ok(receiptBn.whatsappReceiptText.includes('+8801711223344'));
+  assert.ok(receiptBn.whatsappReceiptText.includes('+8801752736311'));
+
+  const directWaUrl = buildWhatsAppUrl(
+    DEFAULT_PORTFOLIO_DATA.contact.whatsappPrimary,
+    receiptBn.whatsappReceiptText
+  );
+  assert.ok(directWaUrl.startsWith('https://wa.me/8801752736311?text='));
+  assert.ok(directWaUrl.includes(encodeURIComponent(receiptBn.receiptId)));
+
+  const receiptEnText = buildWhatsAppReceiptMessage(receiptBn, 'en');
+  assert.ok(receiptEnText.includes('OFFICIAL CLIENT MEETING RECEIPT'));
+  assert.ok(receiptEnText.includes(receiptBn.receiptId));
+});
+
+test('Strict English language purity: zero Bengali script leaks in English portfolio data, tracks, and voice/chat outputs', () => {
+  const BANGLA_SCRIPT = /[\u0980-\u09F2\u09F4-\u09FF]/;
+  const collectEnStrings = (node: unknown, path = 'root', bad: string[] = []): string[] => {
+    if (!node || typeof node !== 'object') return bad;
+    if (Array.isArray(node)) {
+      node.forEach((item, idx) => collectEnStrings(item, `${path}[${idx}]`, bad));
+      return bad;
+    }
+    const obj = node as Record<string, unknown>;
+    if (typeof obj.en === 'string' && typeof obj.bn === 'string') {
+      if (BANGLA_SCRIPT.test(obj.en)) {
+        bad.push(`${path}.en -> ${obj.en}`);
+      }
+    }
+    for (const [key, val] of Object.entries(obj)) {
+      if (key !== 'bn') collectEnStrings(val, `${path}.${key}`, bad);
+    }
+    return bad;
+  };
+
+  assert.deepEqual(collectEnStrings(DEFAULT_PORTFOLIO_DATA, 'DEFAULT_PORTFOLIO_DATA'), []);
+  assert.deepEqual(collectEnStrings(HIRING_ROLE_TRACKS, 'HIRING_ROLE_TRACKS'), []);
+
+  const persona = CHAT_ASSISTANT_PERSONAS[0];
+  assert.equal(BANGLA_SCRIPT.test(buildVoiceCallGreeting('en', persona.name.en)), false);
+  assert.equal(
+    BANGLA_SCRIPT.test(buildCallLanguageSwitchedMessage('en', persona.name.en)),
+    false
+  );
+
+  for (const prompt of [
+    'Tell me about his experience and CV',
+    'How can I book a meeting?',
+    'What are your services and contact hotlines?',
+    'Can I see Gadget Land and RNI Graphics work?',
+  ]) {
+    const chatReply = generateInstantSupportReply(
+      prompt,
+      'en',
+      DEFAULT_PORTFOLIO_DATA,
+      persona.name.en
+    );
+    const voiceReply = generateHumanVoiceCallReply(
+      prompt,
+      'en',
+      DEFAULT_PORTFOLIO_DATA,
+      persona.name.en
+    );
+    assert.equal(BANGLA_SCRIPT.test(chatReply.text), false, `EN chat leaked Bangla for: ${prompt}`);
+    assert.equal(BANGLA_SCRIPT.test(voiceReply.text), false, `EN voice leaked Bangla for: ${prompt}`);
+  }
+});
+
+
 
 

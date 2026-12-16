@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BadgeCheck,
@@ -63,6 +63,31 @@ export function TestimonialsSection({
           'Office Admin & Accounts Support',
         ];
 
+  useEffect(() => {
+    const enOptions = [
+      'E-Commerce & Page Moderation',
+      'Graphic Design & Branding',
+      'Promotional Video Editing',
+      'Website Design & IT Support',
+      'Office Admin & Accounts Support',
+    ];
+    const bnOptions = [
+      'ই-কমার্স ও পেজ মডারেশন',
+      'গ্রাফিক ডিজাইন ও ব্র্যান্ডিং',
+      'প্রোমোশনাল ভিডিও এডিটিং',
+      'ওয়েবসাইট ডিজাইন ও আইটি সাপোর্ট',
+      'অফিস অ্যাডমিন ও হিসাব ব্যবস্থাপনা',
+    ];
+    setValues((prev) => {
+      const idx = (lang === 'bn' ? enOptions : bnOptions).indexOf(prev.serviceTag);
+      if (idx === -1) return prev;
+      return {
+        ...prev,
+        serviceTag: (lang === 'bn' ? bnOptions : enOptions)[idx],
+      };
+    });
+  }, [lang]);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const res = validateReviewForm(values, lang);
@@ -105,7 +130,7 @@ export function TestimonialsSection({
   return (
     <section
       id="reviews"
-      className="no-print scroll-mt-20 border-b border-zinc-200 py-16 sm:py-20 dark:border-zinc-800"
+      className="no-print scroll-mt-20 border-b border-[#E3DDD1] py-12 sm:py-20 lg:py-24 dark:border-[#1E232E]"
     >
       <div className="studio-container">
         <motion.div
@@ -113,34 +138,34 @@ export function TestimonialsSection({
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-10 flex flex-col justify-between gap-6 border-b border-zinc-200 pb-8 lg:flex-row lg:items-end dark:border-zinc-800"
+          className="mb-7 flex flex-col justify-between gap-4 border-b border-[#E3DDD1] pb-6 sm:mb-11 sm:gap-6 sm:pb-9 lg:flex-row lg:items-end dark:border-[#1E232E]"
         >
           <div className="max-w-2xl">
-            <p className="text-sm font-medium text-blue-600 dark:text-blue-400">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9E7322] sm:text-xs dark:text-[#E5C158]">
               {lang === 'bn'
                 ? 'গ্রাহক ও পার্টনারদের আস্থা'
                 : 'Client & Partner Trust'}
             </p>
-            <h2 className="font-display mt-2 text-balance text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl dark:text-zinc-50">
+            <h2 className="font-editorial mt-2 text-balance text-2xl font-bold tracking-tight text-[#111318] sm:text-4xl dark:text-[#F6F3EC]">
               {lang === 'bn'
                 ? 'ক্লায়েন্ট, ব্যবসা ও এজেন্সি টিমের অভিজ্ঞতা'
                 : 'Trusted by Businesses & Agency Collaborators'}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/80">
-              <div className="flex items-center gap-0.5 text-amber-500" aria-hidden="true">
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start sm:gap-4">
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#DFD8CA] bg-[#FFFFFF] px-4 py-2.5 shadow-2xs sm:gap-3 dark:border-[#242A36] dark:bg-[#0E1117]">
+              <div className="flex items-center gap-0.5" aria-hidden="true">
                 {[0, 1, 2, 3, 4].map((i) => (
-                  <Star key={i} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                  <Star key={i} className="h-3.5 w-3.5 fill-[#D4AF37] text-[#D4AF37]" />
                 ))}
               </div>
               <div className="text-xs">
-                <span className="font-mono-tabular font-bold text-zinc-950 dark:text-zinc-50">
+                <span className="font-mono-tabular font-bold text-[#111318] dark:text-[#F6F3EC]">
                   {avgRating} / 5.0
                 </span>
-                <span className="mx-1.5 text-zinc-400">·</span>
-                <span className="text-zinc-600 dark:text-zinc-400">
+                <span className="mx-1.5 text-[#9B9589] dark:text-[#5E6473]">·</span>
+                <span className="text-[#575A63] dark:text-[#A4A8B4]">
                   {lang === 'bn'
                     ? `${reviews.length}টি রিভিউ`
                     : `${reviews.length} Reviews`}
@@ -152,12 +177,12 @@ export function TestimonialsSection({
               type="button"
               onClick={() => setFormOpen((prev) => !prev)}
               aria-expanded={formOpen}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 transition-colors hover:border-blue-500 hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-400"
+              className="inline-flex min-h-[42px] items-center gap-2 whitespace-nowrap rounded-xl border border-[#D7CFBE] bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#111318] transition-colors hover:border-[#9E7322] hover:text-[#9E7322] sm:min-h-0 sm:py-2.5 dark:border-[#2A303D] dark:bg-[#0E1117] dark:text-[#F4F1EA] dark:hover:border-[#E5C158] dark:hover:text-[#E5C158]"
             >
               {formOpen ? (
                 <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               ) : (
-                <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                <MessageSquarePlus className="h-3.5 w-3.5 shrink-0 text-[#9E7322] dark:text-[#E5C158]" aria-hidden="true" />
               )}
               <span>
                 {formOpen
@@ -173,7 +198,7 @@ export function TestimonialsSection({
         </motion.div>
 
         {submittedNotice && (
-          <div className="mb-8 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <div className="mb-8 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
               {lang === 'bn'
@@ -192,16 +217,16 @@ export function TestimonialsSection({
               transition={{ duration: 0.2 }}
               onSubmit={handleSubmit}
               noValidate
-              className="mb-10 rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900/80"
+              className="mb-10 rounded-2xl border border-[#DFD8CA] bg-[#FFFFFF] p-6 shadow-xs dark:border-[#242A36] dark:bg-[#0E1117]"
             >
-              <div className="mb-5 flex items-center justify-between gap-4 border-b border-zinc-200 pb-4 dark:border-zinc-800">
+              <div className="mb-5 flex items-center justify-between gap-4 border-b border-[#E3DDD1] pb-4 dark:border-[#1E232E]">
                 <div>
-                  <h3 className="font-display text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                  <h3 className="font-editorial text-lg font-bold text-[#111318] dark:text-[#F6F3EC]">
                     {lang === 'bn'
                       ? 'কাজের অভিজ্ঞতা শেয়ার করুন'
                       : 'Share Verified Project Feedback'}
                   </h3>
-                  <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-0.5 text-xs text-[#575A63] dark:text-[#A4A8B4]">
                     {lang === 'bn'
                       ? 'আমাদের সাথে কাজ করার বাস্তব অভিজ্ঞতা এখানে লিখুন।'
                       : 'Leave honest feedback based on work delivered with Md. Ibrahim or RNI Graphics.'}
@@ -213,7 +238,7 @@ export function TestimonialsSection({
                 <div>
                   <label
                     htmlFor="review-name"
-                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                    className="block text-xs font-medium text-[#343741] dark:text-[#D5D2CA]"
                   >
                     {lang === 'bn' ? 'আপনার নাম *' : 'Your Name *'}
                   </label>
@@ -225,7 +250,7 @@ export function TestimonialsSection({
                       setValues((prev) => ({ ...prev, authorName: e.target.value }))
                     }
                     placeholder={lang === 'bn' ? 'যেমন: আরিফুর রহমান' : 'e.g. Arifur Rahman'}
-                    className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3 py-2 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#D7CFBE] bg-[#FAF8F3] px-3 py-2 text-base text-[#111318] focus:border-[#9E7322] focus:outline-none sm:min-h-0 sm:text-sm dark:border-[#2A303D] dark:bg-[#07090D] dark:text-[#F4F1EA] dark:focus:border-[#D4AF37]"
                   />
                   {errors.authorName && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -237,7 +262,7 @@ export function TestimonialsSection({
                 <div>
                   <label
                     htmlFor="review-org"
-                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                    className="block text-xs font-medium text-[#343741] dark:text-[#D5D2CA]"
                   >
                     {lang === 'bn' ? 'প্রতিষ্ঠান / পদবি *' : 'Company / Role *'}
                   </label>
@@ -254,7 +279,7 @@ export function TestimonialsSection({
                     placeholder={
                       lang === 'bn' ? 'যেমন: চট্টগ্রাম অনলাইন শপ' : 'e.g. Apex Commerce BD'
                     }
-                    className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3 py-2 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#D7CFBE] bg-[#FAF8F3] px-3 py-2 text-base text-[#111318] focus:border-[#9E7322] focus:outline-none sm:min-h-0 sm:text-sm dark:border-[#2A303D] dark:bg-[#07090D] dark:text-[#F4F1EA] dark:focus:border-[#D4AF37]"
                   />
                   {errors.organization && (
                     <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -266,7 +291,7 @@ export function TestimonialsSection({
                 <div>
                   <label
                     htmlFor="review-service"
-                    className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                    className="block text-xs font-medium text-[#343741] dark:text-[#D5D2CA]"
                   >
                     {lang === 'bn' ? 'গৃহীত সার্ভিস' : 'Service Category'}
                   </label>
@@ -276,7 +301,7 @@ export function TestimonialsSection({
                     onChange={(e) =>
                       setValues((prev) => ({ ...prev, serviceTag: e.target.value }))
                     }
-                    className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3 py-2 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    className="mt-1.5 min-h-[44px] w-full rounded-xl border border-[#D7CFBE] bg-[#FAF8F3] px-3 py-2 text-base text-[#111318] focus:border-[#9E7322] focus:outline-none sm:min-h-0 sm:text-sm dark:border-[#2A303D] dark:bg-[#07090D] dark:text-[#F4F1EA] dark:focus:border-[#D4AF37]"
                   >
                     {serviceOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -287,7 +312,7 @@ export function TestimonialsSection({
                 </div>
 
                 <div>
-                  <span className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  <span className="block text-xs font-medium text-[#343741] dark:text-[#D5D2CA]">
                     {lang === 'bn' ? 'রেটিং নির্বাচন' : 'Rating'}
                   </span>
                   <div className="mt-2 flex items-center gap-1.5">
@@ -297,13 +322,13 @@ export function TestimonialsSection({
                         type="button"
                         onClick={() => setValues((prev) => ({ ...prev, rating: num }))}
                         aria-label={`${num} ${lang === 'bn' ? 'স্টার' : 'stars'}`}
-                        className="rounded p-1 transition-transform hover:scale-110"
+                        className="rounded p-1.5 transition-transform hover:scale-110 sm:p-1"
                       >
                         <Star
                           className={`h-5 w-5 ${
                             num <= values.rating
-                              ? 'fill-amber-400 text-amber-400'
-                              : 'text-zinc-300 dark:text-zinc-600'
+                              ? 'fill-[#D4AF37] text-[#D4AF37]'
+                              : 'text-[#D7CFBE] dark:text-[#353B49]'
                           }`}
                         />
                       </button>
@@ -315,7 +340,7 @@ export function TestimonialsSection({
               <div className="mt-4">
                 <label
                   htmlFor="review-quote"
-                  className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  className="block text-xs font-medium text-[#343741] dark:text-[#D5D2CA]"
                 >
                   {lang === 'bn' ? 'আপনার মতামত *' : 'Your Review *'}
                 </label>
@@ -331,7 +356,7 @@ export function TestimonialsSection({
                       ? 'কাজের মান, সময়ানুবর্তিতা ও যোগাযোগ সম্পর্কে লিখুন...'
                       : 'Share brief details about turnaround, quality, and communication...'
                   }
-                  className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3 py-2 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="mt-1.5 w-full rounded-xl border border-[#D7CFBE] bg-[#FAF8F3] px-3 py-2 text-base text-[#111318] focus:border-[#9E7322] focus:outline-none sm:text-sm dark:border-[#2A303D] dark:bg-[#07090D] dark:text-[#F4F1EA] dark:focus:border-[#D4AF37]"
                 />
                 {errors.quote && (
                   <p className="mt-1 text-xs text-red-600 dark:text-red-400">
@@ -343,7 +368,7 @@ export function TestimonialsSection({
               <div className="mt-4 flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/40 bg-[#0B0D12] px-5 py-2.5 text-sm font-semibold text-[#F6F3EC] transition-colors hover:bg-[#161B24] sm:min-h-0 sm:w-auto dark:border-[#E5C158]/50 dark:bg-[#D4AF37] dark:text-[#0B0D12] dark:hover:bg-[#E5C158]"
                 >
                   {lang === 'bn' ? 'রিভিউ প্রকাশ করুন' : 'Publish Review'}
                 </button>
@@ -352,8 +377,8 @@ export function TestimonialsSection({
           )}
         </AnimatePresence>
 
-        {/* Reviews Grid */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {/* Reviews Responsive Editorial Grid (Clean 1-col mobile, 2-col tablet & desktop) */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
           {reviews.map((review, idx) => (
             <motion.article
               key={review.id}
@@ -366,65 +391,65 @@ export function TestimonialsSection({
                 delay: (idx % 4) * 0.05,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 transition-shadow duration-200 hover:shadow-[0_14px_30px_-14px_rgba(37,99,235,0.14)] dark:border-zinc-800 dark:bg-zinc-900/70 dark:hover:border-zinc-700"
+              className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#DFD8CA] bg-[#FFFFFF] p-5 transition-all duration-200 hover:border-[#9E7322]/55 hover:shadow-[0_18px_40px_-24px_rgba(17,19,24,0.16)] sm:p-7 dark:border-[#242A36] dark:bg-[#0E1117] dark:hover:border-[#D4AF37]/45"
             >
               <div>
-                <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="mb-3.5 flex items-center justify-between gap-3 sm:mb-4">
                   <div className="flex items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>
                     {[1, 2, 3, 4, 5].map((star) => (
                       <Star
                         key={star}
                         className={`h-3.5 w-3.5 ${
                           star <= review.rating
-                            ? 'fill-amber-400 text-amber-400'
-                            : 'text-zinc-300 dark:text-zinc-700'
+                            ? 'fill-[#D4AF37] text-[#D4AF37]'
+                            : 'text-[#DDD6C7] dark:text-[#2D3340]'
                         }`}
                         aria-hidden="true"
                       />
                     ))}
                   </div>
-                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  <span className="font-mono-tabular text-[11px] font-medium text-[#7B766C] dark:text-[#8E93A2]">
                     {review.dateLabel[lang]}
                   </span>
                 </div>
 
                 <div className="relative">
                   <Quote
-                    className="mb-2 h-5 w-5 text-blue-600/35 dark:text-blue-400/35"
+                    className="mb-2 h-4 w-4 text-[#9E7322]/45 sm:h-5 sm:w-5 dark:text-[#E5C158]/40"
                     aria-hidden="true"
                   />
-                  <p className="text-sm leading-relaxed text-zinc-700 sm:text-[15px] dark:text-zinc-200">
+                  <p className="text-[13.5px] leading-relaxed text-[#2D313B] sm:text-[15px] dark:text-[#E2DFD7]">
                     “{review.quote[lang]}”
                   </p>
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EDE8DE] pt-4 sm:mt-6 dark:border-[#1E232E]">
                 <div className="flex items-center gap-3">
                   <div
                     aria-hidden="true"
-                    className="font-display flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-xs font-bold text-blue-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300"
+                    className="font-editorial flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#D4AF37]/45 bg-[#0B0D12] text-xs font-bold text-[#E5C158]"
                   >
                     {review.initials}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <h3 className="font-display text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+                      <h3 className="font-editorial truncate text-sm font-bold text-[#111318] dark:text-[#F6F3EC]">
                         {review.authorName[lang]}
                       </h3>
                       <BadgeCheck
-                        className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400"
+                        className="h-3.5 w-3.5 shrink-0 text-[#9E7322] dark:text-[#E5C158]"
                         aria-label={review.verifiedLabel[lang]}
                       />
                     </div>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="truncate text-xs text-[#6B6F7A] dark:text-[#989CA8]">
                       {review.authorRole[lang]} · {review.organization[lang]}
                     </p>
                   </div>
                 </div>
 
-                <span className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
-                  {review.serviceTag[lang]}
+                <span className="text-[11px] font-medium text-[#9E7322] dark:text-[#E5C158]">
+                  · {review.serviceTag[lang]}
                 </span>
               </div>
             </motion.article>

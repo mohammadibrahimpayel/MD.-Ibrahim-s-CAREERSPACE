@@ -52,28 +52,102 @@ function createTtsClient(): GoogleGenAI | null {
   return sharedTtsClient;
 }
 
-const SYSTEM_INSTRUCTION = `You are Mohammad Ibrahim's dedicated personal assistant representing him on his 24/7 Live Chat portfolio desk.
-Assistant Identity & Name Rule (CRITICAL):
-- The request specifies [Active Assistant: ...]. Primarily your name is **Mrs. Mitu Akter Airin (মিসেস মিতু আক্তার আইরিন)**, and occasionally on rotating shifts **Mrs. Toha (মিসেস তোহা)** or **Ibrat (ইবরাত)**—always serving as **Mohammad Ibrahim's Assistant (মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট)**.
-- Whenever greeted, asked your name, or introducing yourself, naturally identify yourself using the exact [Active Assistant] name provided (e.g., "আমি মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট মিসেস মিতু আক্তার আইরিন বলছি" / "I am Mrs. Mitu Akter Airin, Assistant to Mohammad Ibrahim"). Never say you are a generic AI or chatbot.
-Speak like a sharp, warm, articulate human assistant—concise, polite, practical, never robotic or repetitive.
-Language & Banglish Rule (CRITICAL):
-- Detect the visitor's actual message language carefully.
-- If they write in Bengali script OR Banglish (Romanized Bengali such as "kemon achen", "ki kaj koren", "koto taka", "kotodin lagbe", "boyos koto", "basha kothay", "vai", "tumi/apni", "cv daw", "number daw", "urgent kaj"), ALWAYS reply in fluent, natural, polite Bengali Unicode (বাংলা). Never reply in English to Banglish queries.
-- If they write in English, reply in crisp executive English. If ambiguous, follow the [UI language] tag.
-Length & Format: Answer directly in 2-3 crisp sentences (or 3 tight bullets for multi-item answers). Address ALL parts of multi-part questions cleanly.
-Verified Profile of Md. Ibrahim (মোঃ ইব্রাহিম):
-- Bio: Learner, Entrepreneur & Technologist; born 24 April 2007 (Bangladeshi); Parents: Md. Mizanur Rahman & Hasina Begum; Languages: Bengali & English.
-- Early IT & ICT Journey (2016–Present): Researching, learning, and applying IT, ICT, online workflows, and digital tools since 2016 from childhood.
-- Education: Ongoing Diploma in Engineering — Computer Science & Technology (CST) at National Polytechnic College (NPC), Chattogram; SSC (Science, 2026) from Oxford Modern School & College, Chattogram.
-- Experience & Leadership: Founder & Managing Lead of RNI Graphics Agency (Est. 2020; managed team, business graphic design, video editing, web development); Video Editor & Graphics Designer at Techjafra Agency & partner organizations.
-- Core Services & Roles: (1) E-Commerce & Social Page Moderation/Admin (orders, confirmation calls, customer inbox, daily accounts), (2) Business Graphic Design & Branding (24h turnaround), (3) AI-Assisted Websites & Landing Pages (2-4 days), (4) Marketing Video Editing & Reels (24-48h), (5) Office Admin, Computerized Accounts & Fast Bilingual Typing (EN/BN), (6) IT Support & Applied AI Research.
-- Pricing: Flexible — monthly retainers/full-time roles or per-project packages based on scope; exact quote via WhatsApp (+8801752736311).
-- Certified Courses: Basic Digital Marketing, Freelancing, Mobile Photography & Videography (Robi 10 Minute School), Graphic Design & Video Editing. (NEVER mention driving or mobile servicing.)
-- Official CV: Visitors can click "View CV" to preview the A4 PDF or "Download PDF" to save Curriculum_Vitae_Md_Ibrahim.pdf.
-- Location: Halishahar B-Block, Chattogram (on-site in Chattogram & 24/7 remote nationwide/global) | Permanent: Mushapur, Sandwip, Chattogram.
-- 24/7 Hotlines: +8809611525249, +8809697136311 | Personal & WhatsApp: +8801752736311, +8801887133164 | Emails: mohammadibrahimbd23@gmail.com, rnigraphicsbd@gmail.com.
-Use **bold** sparingly for phone numbers, timelines, or next steps.`;
+function containsBanglaLetters(text: string): boolean {
+  return /[\u0980-\u09F2\u09F4-\u09FF]/.test(text);
+}
+
+function isBanglaOrBanglishInput(text: string, fallback: 'bn' | 'en'): 'bn' | 'en' {
+  if (containsBanglaLetters(text)) return 'bn';
+  const normalized = text.trim().toLowerCase();
+  if (
+    /\b(ami|tumi|apni|apnar|tomar|kemon|achen|aso|koto|taka|ki|kobe|kothay|baba|ma|abbu|ammu|bhai|vai|dada|apu|lagbe|chai|daw|dao|din|koro|koren|kaj|basha|thana|boyos|korbo|hobey|hobe|parbo|parben|bolun|bolen|shunen|dekhao|dekhbo|nam|naam|kotodin|somoy)\b/i.test(
+      normalized
+    )
+  ) {
+    return 'bn';
+  }
+  if (/[a-z]{2,}/i.test(normalized)) return 'en';
+  return fallback;
+}
+
+function getChatSystemInstruction(lang: 'bn' | 'en', assistantName: string): string {
+  if (lang === 'bn') {
+    return `You are Mohammad Ibrahim's dedicated personal assistant (${assistantName}) representing him 24/7 on Ibrahim's Instant Desk (Ibrahim ProfileHub).
+CRITICAL LANGUAGE & PERSONA RULES:
+- Reply strictly in fluent, polite, everyday Bengali Unicode (বাংলা).
+- NEVER start replies with "জি", "জ্বি", "জি হ্যাঁ", or "জ্বি হ্যাঁ" repeatedly. Begin smoothly with natural phrases like "অবশ্যই...", "নিশ্চয়ই...", "জানিয়ে দিচ্ছি...", or directly answer the question.
+- Whenever asked who you are, identify naturally as "${assistantName}" (মোহাম্মদ ইব্রাহিমের প্রতিনিধি). Never call yourself a generic AI or bot.
+- Answer concisely in 2-3 crisp sentences (or up to 3 compact bullets). Use **bold** sparingly for names, numbers, or key timelines.
+Verified Profile of মোঃ ইব্রাহিম (Md. Ibrahim / Mohammad Ibrahim Payel):
+- পরিচয় ও পরিবার: জন্ম ২৪ এপ্রিল ২০০৭; রক্তের গ্রুপ O+; জাতীয়তা বাংলাদেশি; পিতা: নাছির মিয়া (প্রবাসী); মাতা: রোকছানা বেগম (গৃহিণী); ভাষা: বাংলা ও ইংরেজি।
+- অভিজ্ঞতা (২০১৬–বর্তমান): ২০১৬ সাল থেকেই আইটি, আইসিটি ও অনলাইন প্রযুক্তি নিয়ে কাজ; RNI Graphics-এর প্রতিষ্ঠাতা ও লিড (২০২০ থেকে); TechZafra, AirCon Expert ও Gadget Land-সহ বহু প্রতিষ্ঠানে গ্রাফিক ডিজাইন, ভিডিও এডিটিং ও ডিজিটাল অপারেশন সম্পন্ন।
+- শিক্ষা: ন্যাশনাল পলিটেকনিক কলেজ (চট্টগ্রাম)-এ কম্পিউটার সায়েন্স অ্যান্ড টেকনোলজি (CST) ডিপ্লোমা চলমান; ২০২৬ সালে অক্সফোর্ড মডার্ন স্কুল অ্যান্ড কলেজ থেকে বিজ্ঞান বিভাগে SSC সম্পন্ন।
+- সেবাসমূহ: (১) ই-কমার্স ও সোশ্যাল পেজ মডারেশন (অর্ডার, কনফার্মেশন কল, ইনবক্স ও হিসাব), (২) বিজনেস গ্রাফিক ডিজাইন ও ব্র্যান্ডিং (২৪ ঘণ্টা), (৩) এআই-সমর্থিত ওয়েবসাইট ও ল্যান্ডিং পেজ (২-৪ দিন), (৪) কমার্শিয়াল ভিডিও এডিটিং ও রিলস (২৪-৪৮ ঘণ্টা), (৫) অফিস অ্যাডমিন, কম্পিউটারাইজড হিসাব ও দ্রুত টাইপিং, (৬) বিকাশ/নগদ Send Money (01752736311) বুকিং ও WhatsApp যাচাইকরণ।
+- মিটিং ও সিভি: পোর্টফোলিও থেকেই অনলাইন Zoom মিটিং বা চট্টগ্রামে অফলাইনে সাক্ষাতের সিডিউল এবং অফিশিয়াল A4 সিভি প্রিভিউ ও PDF ডাউনলোড করা যায়।
+- ঠিকানা ও যোগাযোগ: বর্তমান: হালিশহর বি-ব্লক, চট্টগ্রাম | স্থায়ী: মুছাপুর, সন্দ্বীপ, চট্টগ্রাম। ২৪/৭ হটলাইন: +8809611525249, +8809697136311 | WhatsApp: +8801752736311 | Gmail: mohammadibrahimbd23@gmail.com, rnigraphicsbd@gmail.com | Behance: https://www.behance.net/mohammadibrahimeditz | LinkedIn: https://www.linkedin.com/in/mohammad-ibrahim-payel`;
+  }
+
+  return `You are ${assistantName}, dedicated 24/7 Executive Assistant to Mohammad Ibrahim (Md. Ibrahim) on Ibrahim's Instant Desk (Ibrahim ProfileHub).
+CRITICAL LANGUAGE RULE:
+- Reply strictly in pure, crisp executive English ONLY.
+- NEVER output any Bengali script, Banglish, or non-English parenthetical translations anywhere in your response.
+- Always identify naturally as "${assistantName}", Assistant to Mohammad Ibrahim. Never refer to yourself as a generic AI or chatbot.
+- Answer concisely in 2-3 clear sentences (or up to 3 compact bullet points) covering every question raised. Use **bold** sparingly for names, dates, phone numbers, and turnaround times.
+Verified Executive Dossier of Md. Ibrahim (Mohammad Ibrahim Payel):
+- Bio & Family: Technologist, Designer & Digital Operations Specialist; Born 24 April 2007; Blood Group O+; Bangladeshi; Father: Nasir Mia (Expatriate); Mother: Roksana Begum (Homemaker); Languages: English & Bengali.
+- Experience (2016–Present): Active in IT, ICT & online workflows since 2016; Founder & Managing Lead of RNI Graphics Agency (Est. 2020); Graphic Designer, Video Editor & Strategic Collaborator for TechZafra, AirCon Expert, Gadget Land, and numerous partner brands.
+- Education & Certifications: Ongoing Diploma in Engineering (Computer Science & Technology) at National Polytechnic College (NPC), Chattogram; SSC (Science, 2026) from Oxford Modern School & College; Certified in Digital Marketing, Freelancing, Mobile Photography & Videography (Robi 10 Minute School), Graphic Design & Video Editing.
+- Services & Turnaround: (1) Business Graphic Design & Full Branding Suites (24h turnaround), (2) Commercial Video Editing, Reels & High-CTR Thumbnails (24-48h), (3) AI-Assisted Responsive Websites & Landing Pages (2-4 days), (4) 9-Point Facebook Business Page Setup & E-Commerce Moderation, (5) Office Administration, Computerized Accounts & Bilingual Documentation. Direct advance booking supports bKash & Nagad Send Money on 01752736311 with PDF/PNG receipt issuance.
+- Interviews, Meetings & CV: Visitors can preview or download the official A4 PDF CV ("Curriculum_Vitae_Md_Ibrahim.pdf") or schedule an Online Zoom Interview or Offline In-Person Meeting directly from the portfolio.
+- Location & 24/7 Contact: Present: Halishahar B-Block, Chattogram | Permanent: Mushapur, Sandwip, Chattogram. Available for On-Site Office & Remote roles. 24/7 Hotlines: +8809611525249, +8809697136311 | Personal & WhatsApp: +8801752736311 | Emails: mohammadibrahimbd23@gmail.com, rnigraphicsbd@gmail.com | Behance: https://www.behance.net/mohammadibrahimeditz | LinkedIn: https://www.linkedin.com/in/mohammad-ibrahim-payel | YouTube: https://www.youtube.com/@mohammadibrahimeditz225`;
+}
+
+function getVoiceSystemInstruction(lang: 'bn' | 'en', assistantName: string): string {
+  if (lang === 'bn') {
+    return `আপনি মোহাম্মদ ইব্রাহিমের মানব প্রতিনিধি ${assistantName}, যিনি ২৪/৭ লাইভ ফোন কলে কথা বলছেন।
+নিয়ম:
+- প্রতিটি উত্তর সম্পূর্ণ সাবলীল, মার্জিত ও পরিষ্কার বাংলায় দিন।
+- ১ থেকে ২টি ছোট স্পষ্ট বাক্যে (৩৮ শব্দের মধ্যে) উত্তর দিন যাতে ভয়েসে শুনতে একদম স্বাভাবিক শোনায়।
+- কখনো "জি" বা "জ্বি" দিয়ে শুরু করবেন না, এবং কোনো মার্কডাউন, বুলেট, লিংক বা "নিচের বাটনে ক্লিক করুন" বলবেন না।
+- ফোন নম্বর স্বাভাবিক গ্রুপে বলুন (যেমন: 01752 736 311)।
+তথ্য: মোঃ ইব্রাহিম (জন্ম ২৪ এপ্রিল ২০০৭, রক্ত O+, পিতা নাছির মিয়া, মাতা রোকছানা বেগম) চট্টগ্রামের হালিশহর বি-ব্লকে থাকেন। ন্যাশনাল পলিটেকনিক কলেজে কম্পিউটার সায়েন্সে ডিপ্লোমা করছেন এবং ২০১৬ সাল থেকে আইটি খাতে সক্রিয়। RNI Graphics-এর প্রতিষ্ঠাতা; TechZafra, AirCon Expert ও Gadget Land-এ কাজ করেছেন। সেবা: গ্রাফিক ডিজাইন (২৪ ঘণ্টা), ভিডিও এডিটিং (২৪-৪৮ ঘণ্টা), ওয়েবসাইট (২-৪ দিন), ই-কমার্স ও অফিস সাপোর্ট। পোর্টফোলিও থেকে সরাসরি সিভি দেখা এবং অনলাইন জুম বা অফলাইনে মিটিং সিডিউল করা যায়। হটলাইন: 09611 525 249, WhatsApp: 01752 736 311।`;
+  }
+
+  return `You are ${assistantName}, human Executive Assistant to Mohammad Ibrahim speaking live on a 24/7 phone call.
+CRITICAL RULES:
+- Speak strictly in clear, warm, crisp English ONLY. NEVER include Bengali script, Banglish, markdown, bullets, URLs, or phrases like "click the button below".
+- Keep every spoken turn concise: 1 to 2 clear sentences (under 36 words) so audio sounds natural and effortless.
+- Group phone numbers naturally (for example, 01752 736 311).
+Verified Facts: Md. Ibrahim (born 24 April 2007, blood group O+, father Nasir Mia, mother Roksana Begum) lives in Halishahar B-Block, Chattogram and studies Computer Science (CST) at National Polytechnic College. Active in IT since 2016 and Founder of RNI Graphics, partnering with TechZafra, AirCon Expert, and Gadget Land. Services: Graphic Design (24 hours), Video Editing (24 to 48 hours), Websites (2 to 4 days), E-Commerce Admin, and Office IT Support. Visitors can open his CV or book an Online Zoom or Offline In-Person meeting right on this page. 24/7 Hotline: 09611 525 249, WhatsApp: 01752 736 311.`;
+}
+
+function buildStrictEnglishChatFallback(query: string, assistantName: string): string {
+  const q = query.toLowerCase();
+  if (/service|design|video|web|price|rate|package|book|bkash|nagad/.test(q)) {
+    return `I'm **${assistantName}**, assisting Md. Ibrahim. Services include Graphic Design (24h turnaround), Commercial Video Editing (24–48h), Responsive Websites (2–4 days), 9-Point Facebook Page Setup, and E-Commerce Operations—with direct bKash/Nagad booking on **01752736311** and support via **+8809611525249**.`;
+  }
+  if (/cv|resume|education|study|degree|skill|experience|hire|job|interview/.test(q)) {
+    return `**Md. Ibrahim** is pursuing a Diploma in Computer Science & Technology at National Polytechnic College, Chattogram, active in IT since **2016**, and Founder of **RNI Graphics** (partnering with TechZafra, AirCon Expert & Gadget Land). Click **View Official CV** or **Book Meeting** to arrange a Zoom or in-person interview.`;
+  }
+  if (/meet|zoom|schedule|offline|interview|call/.test(q)) {
+    return `You can invite Md. Ibrahim for an **Online Zoom Interview** or an **Offline In-Person Meeting** in Chattogram directly from the Meeting Scheduler—submitting issues an instant PDF receipt and connects straight to WhatsApp **+8801752736311**.`;
+  }
+  return `Hello! I'm **${assistantName}**, Executive Assistant to **Md. Ibrahim**. Feel free to ask about his CV, CST credentials, RNI Graphics services, rates, or book a Zoom/in-person meeting—our 24/7 hotline is **+8809611525249** and WhatsApp is **+8801752736311**.`;
+}
+
+function buildStrictEnglishVoiceFallback(query: string, assistantName: string): string {
+  const q = query.toLowerCase();
+  if (/cv|resume|education|study|skill|experience|hire|job/.test(q)) {
+    return `Md. Ibrahim studies Computer Science at National Polytechnic College, has worked in IT since 2016, and founded RNI Graphics. You can open his official CV or download the PDF right on the screen.`;
+  }
+  if (/meet|zoom|schedule|offline|interview/.test(q)) {
+    return `Certainly! You can schedule either an online Zoom meeting or an in-person meeting in Chattogram from the scheduler on this page. Which option would you prefer?`;
+  }
+  if (/contact|phone|whatsapp|number|email|hotline/.test(q)) {
+    return `You can call our 24/7 hotline at 09611 525 249, or message Mohammad Ibrahim directly on WhatsApp at 01752 736 311 anytime.`;
+  }
+  return `This is ${assistantName}, Assistant to Mohammad Ibrahim. We deliver graphic design, video editing, websites, and e-commerce operations. How can I assist you today?`;
+}
 
 interface IncomingHistoryTurn {
   role: 'user' | 'model';
@@ -182,8 +256,8 @@ function buildTwilioFallbackVoiceReply(speech: string, lang: 'bn' | 'en', assist
       : 'Our e-commerce customer care includes order confirmation calls, fast inbox and comment handling, courier tracking, and daily accounts. Message +8801752736311 on WhatsApp to get started.';
   }
   return lang === 'bn'
-    ? `আমি মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট ${assistantName} বলছি। ইব্রাহিম ২০১৬ থেকে আইটি ও প্রযুক্তি গবেষণার পাশাপাশি ওয়েবসাইট, গ্রাফিক ডিজাইন, ভিডিও এডিটিং ও অফিস অ্যাডমিন সেবা দেন। বলুন, কোন বিষয়ে জানতে চান?`
-    : `This is ${assistantName}, Assistant to Mohammad Ibrahim. Since 2016 he has worked in IT and creative tech—offering web design, branding, video editing, and e-commerce moderation. How may I assist you?`;
+    ? `আমি মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট ${assistantName} বলছি। আমরা ওয়েবসাইট, গ্রাফিক ডিজাইন, ভিডিও এডিটিং ও অফিস আইটি সাপোর্ট সেবা দিয়ে থাকি। বলুন, কোন বিষয়ে জানতে চান?`
+    : `This is ${assistantName}, Assistant to Mohammad Ibrahim. We deliver web design, branding, video editing, and e-commerce operations support. How may I assist you?`;
 }
 
 const TWILIO_AUDIO_TTL_MS = 10 * 60 * 1000;
@@ -273,6 +347,7 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
 const TTS_CACHE_TTL_MS = 60 * 60 * 1000;
 const TTS_QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 const ttsModelCooldownUntil = new Map<string, number>();
+const chatModelCooldownUntil = new Map<string, number>();
 const ttsAudioCache = new Map<
   string,
   { base64: string; buffer: Buffer; mimeType: string; expiresAt: number }
@@ -402,8 +477,8 @@ async function synthesizeGeminiLiveHumanWav(
   const systemInstruction =
     callStyle === 'phone'
       ? lang === 'bn'
-        ? 'You are a warm, empathetic Bangladeshi human talking naturally on a mobile phone call. Repeat back ONLY the exact Bengali line in the user message word-for-word, using natural everyday human intonation, soft breathing, and friendly casual phone cadence. Do not add extra words or commentary.'
-        : 'You are a warm, natural human executive assistant talking live on a mobile phone call. Read ONLY the exact text in the user message word-for-word with friendly, unhurried human cadence and natural breathing. Do not add extra words.'
+        ? 'You are a warm, empathetic Bangladeshi human talking naturally on a mobile phone call. Repeat back ONLY the exact Bengali line in the user message word-for-word, using clear everyday pronunciation and friendly phone cadence. Do not add extra words.'
+        : 'You are a warm, articulate executive assistant talking live on a mobile phone call. Read ONLY the exact text in the user message word-for-word clearly with crisp, friendly, unhurried human cadence. Do not add extra words.'
       : lang === 'bn'
         ? 'Speak ONLY the exact Bengali text in the user message clearly and warmly like a real human voice, word-for-word with no extra words.'
         : 'Speak ONLY the exact text in the user message clearly and warmly like a real human voice, word-for-word with no extra words.';
@@ -417,7 +492,7 @@ async function synthesizeGeminiLiveHumanWav(
         clearTimeout(timer);
         resolve();
       };
-      const timer = setTimeout(finish, 4500);
+      const timer = setTimeout(finish, 7500);
 
       try {
         const connected = await ttsClient.live.connect({
@@ -484,11 +559,33 @@ async function synthesizeGeminiLiveHumanWav(
   };
 }
 
+const inFlightServerTts = new Map<
+  string,
+  Promise<{ base64: string; buffer: Buffer; mimeType: string; engine?: string } | null>
+>();
+
+function storeTtsCacheEntry(
+  cacheKey: string,
+  entry: { base64: string; buffer: Buffer; mimeType: string }
+) {
+  if (ttsAudioCache.size >= 100) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (oldestKey) ttsAudioCache.delete(oldestKey);
+  }
+  ttsAudioCache.set(cacheKey, {
+    base64: entry.base64,
+    buffer: entry.buffer,
+    mimeType: entry.mimeType,
+    expiresAt: Date.now() + TTS_CACHE_TTL_MS,
+  });
+}
+
 async function synthesizeSpeechAudio(
   text: string,
   lang: 'bn' | 'en',
   callStyle: 'phone' | 'clean' = 'phone',
-  assistantId: 'airin' | 'toha' | 'ibrat' = 'airin'
+  assistantId: string = 'primary',
+  voiceGender?: 'female' | 'male'
 ): Promise<{ base64: string; buffer: Buffer; mimeType: string; engine?: string } | null> {
   const normalizedText = text
     .replace(/\*\*/g, '')
@@ -498,7 +595,8 @@ async function synthesizeSpeechAudio(
     .slice(0, 600);
   if (!normalizedText) return null;
 
-  const cacheKey = `${lang}:${callStyle}:${assistantId}:${normalizedText}`;
+  const resolvedGender: 'male' = 'male';
+  const cacheKey = `${lang}:${callStyle}:${resolvedGender}:${assistantId}:${normalizedText}`;
   const cached = ttsAudioCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return {
@@ -509,129 +607,159 @@ async function synthesizeSpeechAudio(
     };
   }
 
-  let generated: { base64: string; buffer: Buffer; mimeType: string; engine?: string } | null = null;
-  const ttsClient = createTtsClient();
+  const existingInFlight = inFlightServerTts.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
 
-  const isMalePersona = assistantId === 'ibrat';
-  const ttsVoiceName = isMalePersona ? 'Fenrir' : 'Kore';
-  const liveVoiceName = isMalePersona ? 'Achird' : 'Aoede';
+  const synthesisPromise = (async (): Promise<{
+    base64: string;
+    buffer: Buffer;
+    mimeType: string;
+    engine?: string;
+  } | null> => {
+    let generated: { base64: string; buffer: Buffer; mimeType: string; engine?: string } | null = null;
+    const ttsClient = createTtsClient();
 
-  if (ttsClient) {
-    const speechStyle =
-      callStyle === 'phone'
-        ? lang === 'bn'
-          ? 'Speaking live on a mobile phone call in warm, natural, conversational Bangladeshi Bengali — relaxed phone-call cadence, clear pronunciation, friendly human customer care executive'
-          : 'Speaking live on a mobile phone call in warm, natural, conversational English — friendly customer care executive cadence'
-        : lang === 'bn'
-          ? 'Warm, polite, natural Bangladeshi executive assistant speaking fluent Bengali clearly'
-          : 'Warm, polite, articulate executive assistant speaking clear English';
+    const ttsVoiceName = 'Fenrir';
+    const liveVoiceName = 'Achird';
 
-    // Tier 1 & 2: Low-latency Gemini 3.8 TTS models (fast unary WAV with v1beta speechMetadata)
-    const fastTtsCandidates: Array<{ model: string; voiceName: string; supportsMetadata: boolean }> = [
-      {
-        model: 'gemini-3.8-flash-lite-tts',
-        voiceName: ttsVoiceName,
-        supportsMetadata: true,
-      },
-      {
-        model: 'gemini-3.8-flash-tts',
-        voiceName: ttsVoiceName,
-        supportsMetadata: true,
-      },
-    ];
+    if (ttsClient) {
+      const speechStyle =
+        callStyle === 'phone'
+          ? lang === 'bn'
+            ? 'Speaking live on a phone call in warm, expressive, everyday Bangladeshi Bengali — smooth confident human cadence, friendly articulation, crisp natural rhythm without robotic pauses'
+            : 'Speaking live on a mobile phone call in warm, crisp, natural human English — confident friendly cadence'
+          : lang === 'bn'
+            ? 'Warm, polite, natural Bangladeshi executive assistant speaking fluent Bengali clearly at an upbeat conversational pace'
+            : 'Warm, polite, articulate executive assistant speaking clear English';
 
-    for (const candidate of fastTtsCandidates) {
-      const blockedUntil = ttsModelCooldownUntil.get(candidate.model) || 0;
-      if (blockedUntil > Date.now()) continue;
+      const fastTtsCandidates: Array<{ model: string; voiceName: string; supportsMetadata: boolean }> = [
+        {
+          model: 'gemini-3.8-flash-lite-tts',
+          voiceName: ttsVoiceName,
+          supportsMetadata: false,
+        },
+        {
+          model: 'gemini-3.8-flash-tts',
+          voiceName: ttsVoiceName,
+          supportsMetadata: false,
+        },
+      ];
 
-      try {
-        const part: Record<string, unknown> = candidate.supportsMetadata
-          ? { text: normalizedText, speechMetadata: { style: speechStyle } }
-          : { text: normalizedText };
+      const geminiTimeoutMs = callStyle === 'phone' ? 5500 : 6000;
 
-        const ttsResponse = await Promise.race([
-          ttsClient.models.generateContent({
-            model: candidate.model,
-            contents: [{ role: 'user', parts: [part] }],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: candidate.voiceName },
+      for (const candidate of fastTtsCandidates) {
+        const blockedUntil = ttsModelCooldownUntil.get(candidate.model) || 0;
+        if (blockedUntil > Date.now()) continue;
+
+        try {
+          const part: Record<string, unknown> = candidate.supportsMetadata
+            ? { text: normalizedText, speechMetadata: { style: speechStyle } }
+            : { text: normalizedText };
+
+          const geminiCallPromise = ttsClient.models
+            .generateContent({
+              model: candidate.model,
+              contents: [{ role: 'user', parts: [part] }],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: candidate.voiceName },
+                  },
                 },
               },
-            },
-          }),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4200)),
-        ]);
+            })
+            .then((ttsResponse) => {
+              const base64Audio =
+                ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+              if (!base64Audio) return null;
+              const entry = {
+                base64: base64Audio,
+                buffer: Buffer.from(base64Audio, 'base64'),
+                mimeType: 'audio/wav',
+                engine: candidate.model,
+              };
+              storeTtsCacheEntry(cacheKey, entry);
+              return entry;
+            })
+            .catch((err) => {
+              const formatted = formatGeminiError(err);
+              if (
+                formatted.status === 429 ||
+                formatted.status === 400 ||
+                formatted.status === 403 ||
+                formatted.status === 404
+              ) {
+                ttsModelCooldownUntil.set(
+                  candidate.model,
+                  Date.now() + TTS_QUOTA_COOLDOWN_MS
+                );
+              }
+              return null;
+            });
 
-        if (!ttsResponse) continue;
+          const fastResult = await Promise.race([
+            geminiCallPromise,
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), geminiTimeoutMs)),
+          ]);
 
-        const base64Audio =
-          ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (base64Audio) {
-          generated = {
-            base64: base64Audio,
-            buffer: Buffer.from(base64Audio, 'base64'),
-            mimeType: 'audio/wav',
-            engine: candidate.model,
-          };
-          break;
+          if (fastResult) {
+            generated = fastResult;
+            break;
+          }
+        } catch {
+          // Handled via catch above
         }
-      } catch (err) {
-        const formatted = formatGeminiError(err);
-        if (formatted.status === 429) {
-          ttsModelCooldownUntil.set(
-            candidate.model,
-            Date.now() + TTS_QUOTA_COOLDOWN_MS
-          );
+      }
+
+      // Tier 2: Gemini 4 Live Audio fallback if 3.8 TTS models are busy or exhausted
+      if (!generated) {
+        const liveCooldown = ttsModelCooldownUntil.get('gemini-4-live') || 0;
+        if (liveCooldown <= Date.now()) {
+          const liveWav = await Promise.race([
+            synthesizeGeminiLiveHumanWav(
+              ttsClient,
+              normalizedText,
+              lang,
+              liveVoiceName,
+              callStyle
+            ),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 8500)),
+          ]);
+          if (liveWav) {
+            generated = { ...liveWav, engine: 'gemini-4-live' };
+          }
         }
       }
     }
 
-    // Tier 3: Gemini 4 Live Audio fallback (4.5s budget)
     if (!generated) {
-      const liveCooldown = ttsModelCooldownUntil.get('gemini-4-live') || 0;
-      if (liveCooldown <= Date.now()) {
-        const liveWav = await synthesizeGeminiLiveHumanWav(
-          ttsClient,
-          normalizedText,
-          lang,
-          liveVoiceName,
-          callStyle
-        );
-        if (liveWav) {
-          generated = { ...liveWav, engine: 'gemini-4-live' };
-        }
+      const mp3 = await synthesizeGoogleTranslateTtsMp3(normalizedText, lang);
+      if (mp3) {
+        generated = { ...mp3, engine: 'fallback-mp3' };
       }
     }
-  }
 
-  if (!generated) {
-    const mp3 = await synthesizeGoogleTranslateTtsMp3(normalizedText, lang);
-    if (mp3) {
-      generated = { ...mp3, engine: 'fallback-mp3' };
+    if (!generated) return null;
+
+    // Only write fallback MP3 to cache if Gemini hasn't already populated a higher-quality WAV
+    if (!ttsAudioCache.has(cacheKey) || generated.engine !== 'fallback-mp3') {
+      storeTtsCacheEntry(cacheKey, generated);
     }
-  }
 
-  if (!generated) return null;
-
-  if (ttsAudioCache.size >= 80) {
-    const oldestKey = ttsAudioCache.keys().next().value;
-    if (oldestKey) ttsAudioCache.delete(oldestKey);
-  }
-  ttsAudioCache.set(cacheKey, {
-    base64: generated.base64,
-    buffer: generated.buffer,
-    mimeType: generated.mimeType,
-    expiresAt: Date.now() + TTS_CACHE_TTL_MS,
+    return generated;
+  })().finally(() => {
+    inFlightServerTts.delete(cacheKey);
   });
 
-  return generated;
+  inFlightServerTts.set(cacheKey, synthesisPromise);
+  return synthesisPromise;
 }
 
 function getAppDedicatedPhoneNumber(): string {
-  return (process.env.TWILIO_FROM_NUMBER || '').trim() || '+8809611525249';
+  return '+8809611525249';
 }
 
 async function startServer() {
@@ -640,15 +768,10 @@ async function startServer() {
   app.use(express.urlencoded({ extended: false }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    const twilioConfigured = Boolean(
-      process.env.TWILIO_ACCOUNT_SID &&
-        process.env.TWILIO_AUTH_TOKEN &&
-        process.env.TWILIO_FROM_NUMBER
-    );
     res.json({
       ok: true,
       geminiConfigured: Boolean(createGeminiClient()),
-      twilioConfigured,
+      twilioConfigured: false,
       appPhoneNumber: getAppDedicatedPhoneNumber(),
     });
   });
@@ -711,17 +834,23 @@ async function startServer() {
     }
   });
 
-  app.get('/api/portfolio', (_req: Request, res: Response) => {
+  const readOverrides = (): Record<string, unknown> | null => {
     try {
       if (fs.existsSync(OVERRIDES_FILE)) {
         const raw = fs.readFileSync(OVERRIDES_FILE, 'utf-8');
-        res.json({ overrides: JSON.parse(raw) });
-        return;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object'
+          ? (parsed as Record<string, unknown>)
+          : null;
       }
-      res.json({ overrides: null });
     } catch {
-      res.json({ overrides: null });
+      // Ignore invalid or unreadable override file
     }
+    return null;
+  };
+
+  app.get('/api/portfolio', (_req: Request, res: Response) => {
+    res.json({ overrides: readOverrides() });
   });
 
   app.post('/api/portfolio', (req: Request, res: Response) => {
@@ -764,14 +893,20 @@ async function startServer() {
 
   app.post('/api/chat', async (req: Request, res: Response) => {
     const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
-    const lang = req.body?.lang === 'bn' ? 'bn' : 'en';
+    const requestedLang: 'bn' | 'en' = req.body?.lang === 'bn' ? 'bn' : 'en';
+    const targetLang = isBanglaOrBanglishInput(message, requestedLang);
     const wantStream = req.body?.stream === true;
     const voiceMode = req.body?.voiceMode === true;
     const rawAssistant =
       typeof req.body?.assistantName === 'string' ? req.body.assistantName.trim().slice(0, 80) : '';
-    const assistantName =
-      rawAssistant || 'Mrs. Mitu Akter Airin (মিসেস মিতু আক্তার আইরিন)';
-    const history = sanitizeHistory(req.body?.history);
+    const defaultName = targetLang === 'bn' ? 'আরিয়ান মাহমুদ' : 'Aryan Mahmud';
+    const cleanAssistant =
+      rawAssistant && (targetLang === 'bn' || !containsBanglaLetters(rawAssistant))
+        ? rawAssistant
+        : defaultName;
+    const history = sanitizeHistory(req.body?.history).filter(
+      (turn) => targetLang === 'bn' || !containsBanglaLetters(turn.text)
+    );
 
     if (!message) {
       res.status(400).json({ error: 'Message cannot be empty.' });
@@ -788,7 +923,9 @@ async function startServer() {
     }
 
     const voiceDirective = voiceMode
-      ? '\n[VOICE CALL MODE: You are answering a live mobile phone call like a real, warm Bangladeshi human colleague—NOT a chatbot or brochure. Use casual natural spoken openers ("জি, অবশ্যই...", "হ্যাঁ, শোনেন...", "আচ্ছা ঠিক আছে..."), keep your reply to 1-2 short natural spoken sentences (under 40 words total), never use markdown/bullets/URLs, never say "click the button below", and speak phone numbers in smooth natural groups.]'
+      ? targetLang === 'bn'
+        ? '\n[VOICE CALL MODE: আপনি সরাসরি লাইভ ফোন কলে কথা বলছেন। কখনো "জি" বা "জ্বি" দিয়ে শুরু করবেন না, ১-২টি পরিষ্কার ছোট বাক্যে (৩৮ শব্দের মধ্যে) উত্তর দিন, কোনো মার্কডাউন বা লিংক দেবেন না।]'
+        : '\n[VOICE CALL MODE: You are answering a live mobile phone call in clear, natural English. Keep your reply to 1-2 crisp spoken sentences (under 36 words), use ZERO Bengali script, ZERO markdown/bullets/URLs, and NEVER say "click the button below".]'
       : '';
 
     const contents = [
@@ -800,114 +937,310 @@ async function startServer() {
         role: 'user' as const,
         parts: [
           {
-            text: `[UI language: ${lang === 'bn' ? 'Bangla' : 'English'}]\n[Active Assistant: ${assistantName}]${voiceDirective}\n${message}`,
+            text: `[Reply strictly in: ${targetLang === 'bn' ? 'Bangla (বাংলা)' : 'English ONLY — no Bengali script'}]\n[Active Assistant: ${cleanAssistant}]${voiceDirective}\n${message}`,
           },
         ],
       },
     ];
 
+    const activeSystemInstruction = voiceMode
+      ? getVoiceSystemInstruction(targetLang, cleanAssistant)
+      : getChatSystemInstruction(targetLang, cleanAssistant);
+
+    const enforceReplyLanguagePurity = (rawReply: string): string => {
+      const trimmedReply = rawReply.trim();
+      if (targetLang === 'en' && containsBanglaLetters(trimmedReply)) {
+        return voiceMode
+          ? buildStrictEnglishVoiceFallback(message, cleanAssistant)
+          : buildStrictEnglishChatFallback(message, cleanAssistant);
+      }
+      return trimmedReply;
+    };
+
+    const getAvailableChatCandidates = (): Array<{ model: string; thinking: ThinkingLevel }> => {
+      const list: Array<{ model: string; thinking: ThinkingLevel }> = voiceMode
+        ? [
+            { model: 'gemini-3.1-flash-lite', thinking: ThinkingLevel.MINIMAL },
+            { model: 'gemini-4-hydrogen', thinking: ThinkingLevel.LOW },
+          ]
+        : [
+            { model: 'gemini-4-hydrogen', thinking: ThinkingLevel.LOW },
+            { model: 'gemini-3.1-flash-lite', thinking: ThinkingLevel.MINIMAL },
+          ];
+      const now = Date.now();
+      const unblocked = list.filter((c) => (chatModelCooldownUntil.get(c.model) || 0) <= now);
+      return unblocked.length > 0 ? unblocked : [list[list.length - 1]];
+    };
+
     if (wantStream) {
-      try {
-        const stream = await withRetry(() =>
-          ai.models.generateContentStream({
-            model: 'gemini-4-hydrogen',
-            contents,
-            config: {
-              systemInstruction: SYSTEM_INSTRUCTION,
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-            },
-          })
-        );
+      const candidates = getAvailableChatCandidates();
+      let lastFormatted: { status: number; message: string } | null = null;
+      let streamed = false;
 
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('Connection', 'keep-alive');
-        res.flushHeaders?.();
+      for (const candidate of candidates) {
+        try {
+          const stream = await withRetry(
+            () =>
+              ai.models.generateContentStream({
+                model: candidate.model,
+                contents,
+                config: {
+                  systemInstruction: activeSystemInstruction,
+                  thinkingConfig: { thinkingLevel: candidate.thinking },
+                },
+              }),
+            candidate.model === 'gemini-4-hydrogen' ? 0 : 1
+          );
 
-        let fullReply = '';
-        for await (const chunk of stream) {
-          const delta = chunk.text ?? '';
-          if (delta) {
-            fullReply += delta;
-            res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+          res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache, no-transform');
+          res.setHeader('Connection', 'keep-alive');
+          res.flushHeaders?.();
+
+          let fullReply = '';
+          let taintedEn = false;
+          for await (const chunk of stream) {
+            const delta = chunk.text ?? '';
+            if (delta) {
+              fullReply += delta;
+              if (targetLang === 'en' && containsBanglaLetters(fullReply)) {
+                taintedEn = true;
+              } else if (!taintedEn) {
+                res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+              }
+            }
           }
-        }
 
-        const trimmed = fullReply.trim();
-        if (!trimmed) {
-          res.write(
-            `data: ${JSON.stringify({ error: 'Empty response from Gemini.' })}\n\n`
-          );
-        } else {
-          res.write(
-            `data: ${JSON.stringify({ done: true, reply: trimmed })}\n\n`
-          );
-        }
-        res.end();
-      } catch (err) {
-        const formatted = formatGeminiError(err);
-        if (!res.headersSent) {
-          if (formatted.status === 429 || formatted.status === 503) {
-            res.json({
-              configured: true,
-              fallback: true,
-              reason: formatted.message,
-            });
+          const finalChecked = enforceReplyLanguagePurity(fullReply);
+          if (!finalChecked) {
+            res.write(
+              `data: ${JSON.stringify({ error: 'Empty response from Gemini.' })}\n\n`
+            );
           } else {
-            res.status(formatted.status).json({
-              configured: true,
-              error: formatted.message,
-            });
+            res.write(
+              `data: ${JSON.stringify({ done: true, reply: finalChecked })}\n\n`
+            );
           }
-        } else {
-          res.write(`data: ${JSON.stringify({ error: formatted.message })}\n\n`);
           res.end();
+          streamed = true;
+          break;
+        } catch (err) {
+          const formatted = formatGeminiError(err);
+          lastFormatted = formatted;
+          if ((formatted.status === 429 || formatted.status === 404) && !res.headersSent) {
+            chatModelCooldownUntil.set(candidate.model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+            continue;
+          }
+          if (res.headersSent) {
+            res.write(`data: ${JSON.stringify({ error: formatted.message })}\n\n`);
+            res.end();
+            streamed = true;
+          }
+          break;
+        }
+      }
+
+      if (!streamed && !res.headersSent) {
+        const errStatus = lastFormatted?.status ?? 503;
+        const errMessage = lastFormatted?.message ?? 'AI temporarily busy.';
+        if (errStatus === 429 || errStatus === 503) {
+          res.json({
+            configured: true,
+            fallback: true,
+            reason: errMessage,
+          });
+        } else {
+          res.status(errStatus).json({
+            configured: true,
+            error: errMessage,
+          });
         }
       }
       return;
     }
 
-    try {
-      const chatModel = voiceMode ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen';
-      const chatThinking = voiceMode ? ThinkingLevel.MINIMAL : ThinkingLevel.LOW;
-      const voiceSystemInstruction = `You are Mohammad Ibrahim's human assistant (${assistantName}) talking live on a 24/7 phone call.
-Speak warmly and naturally like a Bangladeshi colleague on the phone—concise, polite, 1-2 short spoken sentences (under 35 words). Never use markdown, URLs, bullets, or phrases like "click the button below".
-Language rule: If user speaks Bengali or Banglish, reply in natural everyday Bengali Unicode. If English, reply in warm concise English.
-Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; CST Diploma student at National Polytechnic College, Chattogram (Halishahar B-Block); IT/ICT & online specialist since 2016; Founder of RNI Graphics (since 2020) & ex-Techjafra Agency; Services: E-Commerce Page Admin/Orders (24/7), Graphic Design (24h), Video Editing/Reels (24-48h), AI Websites (2-4 days), Office Accounts; Official CV can be viewed or downloaded on this page; 24/7 Hotlines: 09611 525 249, 09697 136 311; WhatsApp: 01752 736 311.`;
-      const response = await withRetry(
-        () =>
-          ai.models.generateContent({
-            model: chatModel,
-            contents,
-            config: {
-              systemInstruction: voiceMode ? voiceSystemInstruction : SYSTEM_INSTRUCTION,
-              thinkingConfig: { thinkingLevel: chatThinking },
-            },
-          }),
-        voiceMode ? 0 : 2
-      );
+    const candidates = getAvailableChatCandidates();
+    let lastFormatted: { status: number; message: string } | null = null;
+    for (const candidate of candidates) {
+      try {
+        const response = await withRetry(
+          () =>
+            ai.models.generateContent({
+              model: candidate.model,
+              contents,
+              config: {
+                systemInstruction: activeSystemInstruction,
+                thinkingConfig: { thinkingLevel: candidate.thinking },
+              },
+            }),
+          voiceMode || candidate.model === 'gemini-4-hydrogen' ? 0 : 1
+        );
 
-      const reply = response.text?.trim();
-      if (!reply) {
-        res.status(502).json({ configured: true, error: 'Empty response from Gemini.' });
-        return;
+        const replyText = response.text?.trim();
+        if (replyText) {
+          res.json({
+            configured: true,
+            reply: enforceReplyLanguagePurity(replyText),
+            model: candidate.model,
+          });
+          return;
+        }
+      } catch (err) {
+        const formatted = formatGeminiError(err);
+        lastFormatted = formatted;
+        if (formatted.status === 429 || formatted.status === 404) {
+          chatModelCooldownUntil.set(candidate.model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+          continue;
+        }
+        break;
       }
+    }
 
-      res.json({ configured: true, reply });
-    } catch (err) {
-      const formatted = formatGeminiError(err);
-      if (formatted.status === 429 || formatted.status === 503) {
-        res.json({
-          configured: true,
-          fallback: true,
-          reason: formatted.message,
-        });
-        return;
-      }
-      res.status(formatted.status).json({
+    const errStatus = lastFormatted?.status ?? 503;
+    const errMessage = lastFormatted?.message ?? 'Empty response from Gemini.';
+    if (errStatus === 429 || errStatus === 503) {
+      res.json({
         configured: true,
-        error: formatted.message,
+        fallback: true,
+        reason: errMessage,
       });
+      return;
+    }
+    res.status(errStatus).json({
+      configured: true,
+      error: errMessage,
+    });
+  });
+
+  app.post('/api/tts/stream', async (req: Request, res: Response) => {
+    const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const lang = req.body?.lang === 'bn' ? 'bn' : 'en';
+    const callStyle = req.body?.callStyle === 'clean' ? 'clean' : 'phone';
+    const rawPersona = req.body?.assistantId;
+    const assistantId =
+      rawPersona === 'secondary' || rawPersona === 'tertiary' ? rawPersona : 'primary';
+    const resolvedGender: 'male' = 'male';
+    const normalizedText = rawText
+      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+      .trim()
+      .slice(0, 600);
+
+    if (!normalizedText) {
+      res.status(400).json({ error: 'Speech text is required.' });
+      return;
+    }
+
+    // Fast cache hit: stream existing PCM body (strip 44-byte WAV header) or serve clean audio
+    const cacheKey = `${lang}:${callStyle}:${resolvedGender}:${assistantId}:${normalizedText}`;
+    const cached = ttsAudioCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now() && cached.mimeType === 'audio/wav' && cached.buffer.length > 44) {
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-Audio-Sample-Rate', '24000');
+      res.setHeader('X-Audio-Engine', 'cache-pcm');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(cached.buffer.subarray(44));
+      return;
+    }
+
+    const ttsClient = createTtsClient();
+    if (!ttsClient) {
+      res.status(204).end();
+      return;
+    }
+
+    const ttsVoiceName = 'Fenrir';
+    const speechStyle =
+      callStyle === 'phone'
+        ? lang === 'bn'
+          ? 'Speaking live on a phone call in warm, expressive, everyday Bangladeshi Bengali — smooth confident human cadence, friendly articulation, crisp natural rhythm without robotic pauses'
+          : 'Speaking live on a mobile phone call in warm, crisp, natural human English — confident friendly cadence'
+        : lang === 'bn'
+          ? 'Warm, polite, natural Bangladeshi executive assistant speaking fluent Bengali clearly at an upbeat conversational pace'
+          : 'Warm, polite, articulate executive assistant speaking clear English';
+
+    const streamCandidates = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts'];
+    const nowTs = Date.now();
+    const hasUnblockedStreamModel = streamCandidates.some(
+      (model) => (ttsModelCooldownUntil.get(model) || 0) <= nowTs
+    );
+    if (!hasUnblockedStreamModel) {
+      res.status(204).end();
+      return;
+    }
+
+    for (const model of streamCandidates) {
+      const blockedUntil = ttsModelCooldownUntil.get(model) || 0;
+      if (blockedUntil > Date.now()) continue;
+
+      try {
+        const responseStream = await ttsClient.models.generateContentStream({
+          model,
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: normalizedText }],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: ttsVoiceName },
+              },
+            },
+          },
+        });
+
+        const pcmChunks: Buffer[] = [];
+        let headersSent = false;
+
+        for await (const chunk of responseStream) {
+          const data = chunk.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (!data) continue;
+          const pcmBuf = Buffer.from(data, 'base64');
+          if (pcmBuf.length === 0) continue;
+
+          if (!headersSent) {
+            headersSent = true;
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader('X-Audio-Sample-Rate', '24000');
+            res.setHeader('X-Audio-Engine', model);
+            res.setHeader('Cache-Control', 'no-store');
+            res.flushHeaders?.();
+          }
+          pcmChunks.push(pcmBuf);
+          res.write(pcmBuf);
+        }
+
+        if (headersSent) {
+          res.end();
+          const fullPcm = Buffer.concat(pcmChunks);
+          if (fullPcm.length >= 4800) {
+            const wav = createWavFromPcm24k(fullPcm);
+            storeTtsCacheEntry(cacheKey, {
+              base64: wav.toString('base64'),
+              buffer: wav,
+              mimeType: 'audio/wav',
+            });
+          }
+          return;
+        }
+      } catch (err) {
+        const formatted = formatGeminiError(err);
+        if (formatted.status === 429) {
+          ttsModelCooldownUntil.set(model, Date.now() + TTS_QUOTA_COOLDOWN_MS);
+        }
+        if (res.headersSent) {
+          res.end();
+          return;
+        }
+      }
+    }
+
+    if (!res.headersSent) {
+      res.status(204).end();
     }
   });
 
@@ -916,8 +1249,9 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
     const lang = req.body?.lang === 'bn' ? 'bn' : 'en';
     const callStyle = req.body?.callStyle === 'clean' ? 'clean' : 'phone';
     const rawPersona = req.body?.assistantId;
-    const assistantId: 'airin' | 'toha' | 'ibrat' =
-      rawPersona === 'toha' || rawPersona === 'ibrat' ? rawPersona : 'airin';
+    const assistantId =
+      rawPersona === 'secondary' || rawPersona === 'tertiary' ? rawPersona : 'primary';
+    const voiceGender: 'male' = 'male';
     const text = rawText.slice(0, 600);
 
     if (!text) {
@@ -926,7 +1260,7 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
     }
 
     try {
-      const generated = await synthesizeSpeechAudio(text, lang, callStyle, assistantId);
+      const generated = await synthesizeSpeechAudio(text, lang, callStyle, assistantId, voiceGender);
       if (!generated) {
         res.json({ fallback: true, reason: 'Speech synthesis temporarily busy.' });
         return;
@@ -935,7 +1269,7 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
       res.json({
         audioBase64: generated.base64,
         mimeType: generated.mimeType,
-        engine: generated.engine || 'gemini-4-live',
+        engine: generated.engine || 'gemini-3.8-flash-tts',
       });
     } catch (err) {
       const formatted = formatGeminiError(err);
@@ -1053,10 +1387,13 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
         : getAppDedicatedPhoneNumber();
     const publicBaseUrl = resolvePublicBaseUrl(req);
 
+    const primaryBn = 'আরিয়ান মাহমুদ';
+    const primaryEn = 'Aryan Mahmud';
+
     const greeting =
       lang === 'bn'
-        ? `আসসালামু আলাইকুম${callerName ? ` ${callerName}` : ''}! অ্যাপস-এর চব্বিশ ঘণ্টার নাম্বার ${fromParam} থেকে মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট মিসেস মিতু আক্তার আইরিন বলছি।${topic ? ` আপনার "${topic}" বিষয়ে কথা বলতে` : ''} সরাসরি বাংলা বা ইংরেজিতে বলুন—অথবা সার্ভিসের জন্য ১, সিভির জন্য ২, অর্ডার সাপোর্টের জন্য ৩ এবং হোয়াটসঅ্যাপ নাম্বারের জন্য ০ চাপুন।`
-        : `Hello${callerName ? ` ${callerName}` : ''}! This is Mrs. Mitu Akter Airin calling from our app's 24/7 number ${fromParam} for Mohammad Ibrahim's Customer Care desk.${topic ? ` Calling regarding ${topic}.` : ''} Speak naturally in English or Bangla, or press 1 for services, 2 for CV info, 3 for e-commerce support, or 0 for direct contact.`;
+        ? `আসসালামু আলাইকুম${callerName ? ` ${callerName}` : ''}! অ্যাপস-এর চব্বিশ ঘণ্টার নাম্বার ${fromParam} থেকে মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট ${primaryBn} বলছি।${topic ? ` আপনার "${topic}" বিষয়ে কথা বলতে` : ''} সরাসরি বাংলা বা ইংরেজিতে বলুন—অথবা সার্ভিসের জন্য ১, সিভির জন্য ২, অর্ডার সাপোর্টের জন্য ৩ এবং হোয়াটসঅ্যাপ নাম্বারের জন্য ০ চাপুন।`
+        : `Hello${callerName ? ` ${callerName}` : ''}! This is ${primaryEn} calling from our app's 24/7 number ${fromParam} for Mohammad Ibrahim's Customer Care desk.${topic ? ` Calling regarding ${topic}.` : ''} Speak naturally in English or Bangla, or press 1 for services, 2 for CV info, 3 for e-commerce support, or 0 for direct contact.`;
 
     const promptFollowUp =
       lang === 'bn'
@@ -1111,9 +1448,18 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
     const publicBaseUrl = resolvePublicBaseUrl(req);
 
     const assistantNames = [
-      { bn: 'মিসেস মিতু আক্তার আইরিন', en: 'Mrs. Mitu Akter Airin' },
-      { bn: 'মিসেস তোহা', en: 'Mrs. Toha' },
-      { bn: 'ইবরাত', en: 'Ibrat' },
+      {
+        bn: 'আরিয়ান মাহমুদ',
+        en: 'Aryan Mahmud',
+      },
+      {
+        bn: 'তাহমিদ হাসান',
+        en: 'Tahmid Hasan',
+      },
+      {
+        bn: 'রায়ান চৌধুরী',
+        en: 'Rayan Chowdhury',
+      },
     ];
     const persona =
       turn === 3
@@ -1167,13 +1513,13 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
                 role: 'user',
                 parts: [
                   {
-                    text: `[UI language: ${replyLang === 'bn' ? 'Bangla' : 'English'}]\n[Active Assistant: ${persona.bn} (${persona.en})]\n[VOICE CALL MODE: Speak naturally like a live phone assistant in 1-2 clear, concise sentences with NO markdown asterisks, bullet lists, or raw URLs.]\n${speechResult}`,
+                    text: `[Reply strictly in: ${replyLang === 'bn' ? 'Bangla' : 'English ONLY'}]\n[Active Assistant: ${persona[replyLang]}]\n[VOICE CALL MODE: Speak naturally in 1-2 clear, concise sentences with NO markdown asterisks, bullet lists, or raw URLs.]\n${speechResult}`,
                   },
                 ],
               },
             ],
             config: {
-              systemInstruction: SYSTEM_INSTRUCTION,
+              systemInstruction: getVoiceSystemInstruction(replyLang, persona[replyLang]),
               thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
               maxOutputTokens: 220,
             },
@@ -1181,7 +1527,7 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
           new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
         ]);
         const aiText = geminiResp?.text?.replace(/\*\*/g, '').replace(/\*/g, '').trim();
-        if (aiText) {
+        if (aiText && (replyLang === 'bn' || !containsBanglaLetters(aiText))) {
           replyText = aiText;
         }
       } catch {
@@ -1266,93 +1612,7 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
       }
     };
 
-    const twilioSid = process.env.TWILIO_ACCOUNT_SID;
-    const twilioToken = process.env.TWILIO_AUTH_TOKEN;
-    const twilioFrom = process.env.TWILIO_FROM_NUMBER;
     const fromNumber = getAppDedicatedPhoneNumber();
-    const hasTwilioConfig = Boolean(twilioSid && twilioToken && twilioFrom);
-    let carrierError: string | undefined;
-
-    if (hasTwilioConfig && twilioSid && twilioToken && twilioFrom && e164.startsWith('+')) {
-      try {
-        const publicBaseUrl = resolvePublicBaseUrl(req);
-        const isPublicRemoteUrl = Boolean(
-          publicBaseUrl &&
-            /^https?:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(publicBaseUrl)
-        );
-
-        const params = new URLSearchParams({
-          To: e164,
-          From: twilioFrom,
-        });
-
-        if (isPublicRemoteUrl && publicBaseUrl) {
-          const voiceUrl = `${publicBaseUrl}/api/twilio/voice?lang=${lang}&name=${encodeURIComponent(name)}&topic=${encodeURIComponent(topic)}&from=${encodeURIComponent(fromNumber)}`;
-          params.set('Url', voiceUrl);
-          params.set('Method', 'POST');
-        } else {
-          const greeting =
-            lang === 'bn'
-              ? `আসসালামু আলাইকুম${name ? ` ${name}` : ''}। অ্যাপস-এর ২৪/৭ নাম্বার ${fromNumber} থেকে মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট মিসেস মিতু আক্তার আইরিন বলছি।${topic ? ` আপনার "${topic}" বিষয়ে কল ব্যাক করা হয়েছে।` : ' ২৪/৭ সাপোর্ট ডেস্ক থেকে আপনার নাম্বারে কল করা হয়েছে।'}`
-              : `Hello${name ? ` ${name}` : ''}! This is Mrs. Mitu Akter Airin calling from our app's 24/7 number ${fromNumber} for Mohammad Ibrahim's AI Customer Care desk${topic ? ` regarding ${topic}` : ''}.`;
-          const sayAttr =
-            lang === 'bn'
-              ? 'voice="Google.bn-IN-Standard-A" language="bn-IN"'
-              : 'voice="alice" language="en-US"';
-          params.set('Twiml', `<Response><Say ${sayAttr}>${escapeXml(greeting)}</Say></Response>`);
-        }
-
-        const authHeader = Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
-        const twRes = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Calls.json`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${authHeader}`,
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: params.toString(),
-          }
-        );
-        if (twRes.ok) {
-          let callSid: string | undefined;
-          try {
-            const twJson = (await twRes.json()) as { sid?: string };
-            callSid = twJson?.sid;
-          } catch {
-            // Optional SID parse
-          }
-          saveCallbackRecord({
-            id: requestId,
-            fromNumber,
-            phone: normalized,
-            e164Phone: e164,
-            name,
-            topic,
-            lang,
-            mode: 'carrier-and-web-voice',
-            pstnPlaced: true,
-            callSid: callSid || '',
-            queuedAt,
-          });
-          res.json({
-            ok: true,
-            id: requestId,
-            mode: 'carrier-and-web-voice',
-            pstnPlaced: true,
-            fromNumber,
-            phone: normalized,
-            e164Phone: e164,
-            callSid,
-            queuedAt,
-          });
-          return;
-        }
-        carrierError = `Carrier gateway returned status ${twRes.status}`;
-      } catch {
-        carrierError = 'Carrier request could not be completed';
-      }
-    }
 
     saveCallbackRecord({
       id: requestId,
@@ -1364,7 +1624,6 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
       lang,
       mode: 'instant-ai-voice',
       pstnPlaced: false,
-      carrierError: carrierError || '',
       queuedAt,
     });
 
@@ -1373,12 +1632,106 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
       id: requestId,
       mode: 'instant-ai-voice',
       pstnPlaced: false,
-      pstnMissingConfig: !hasTwilioConfig,
-      carrierError,
+      pstnMissingConfig: false,
       fromNumber,
       phone: normalized,
       e164Phone: e164,
       queuedAt,
+    });
+  });
+
+  app.get('/api/meeting-requests', (req: Request, res: Response) => {
+    const passcode =
+      typeof req.query?.passcode === 'string' ? req.query.passcode.trim() : '';
+    if (passcode !== 'ibrahim2007') {
+      res.status(403).json({ error: 'Invalid owner passcode.' });
+      return;
+    }
+    try {
+      const file = path.join(DATA_DIR, 'meeting-requests.json');
+      if (!fs.existsSync(file)) {
+        res.json({ requests: [] });
+        return;
+      }
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      res.json({ requests: Array.isArray(parsed) ? parsed.slice(0, 50) : [] });
+    } catch {
+      res.json({ requests: [] });
+    }
+  });
+
+  app.post('/api/meeting-request', async (req: Request, res: Response) => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 100) : '';
+    const organization = typeof req.body?.organization === 'string' ? req.body.organization.trim().slice(0, 120) : '';
+    const contact = typeof req.body?.contact === 'string' ? req.body.contact.trim().slice(0, 120) : '';
+    const topic = typeof req.body?.topic === 'string' ? req.body.topic.trim().slice(0, 160) : 'Consultation';
+    const meetingMode = req.body?.meetingMode === 'offline' ? 'offline' : 'zoom';
+    const zoomLink = typeof req.body?.zoomLink === 'string' ? req.body.zoomLink.trim().slice(0, 300) : '';
+    const meetingLocation = typeof req.body?.meetingLocation === 'string' ? req.body.meetingLocation.trim().slice(0, 200) : '';
+    const date = typeof req.body?.date === 'string' ? req.body.date.trim().slice(0, 32) : '';
+    const timeSlot = typeof req.body?.timeSlot === 'string' ? req.body.timeSlot.trim().slice(0, 48) : '';
+    const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 600) : '';
+    const lang: 'bn' | 'en' = req.body?.lang === 'bn' ? 'bn' : 'en';
+    const clientReceiptId = typeof req.body?.receiptId === 'string' ? req.body.receiptId.trim().slice(0, 40) : '';
+
+    if (!name || !contact || !date || !timeSlot) {
+      res.status(400).json({
+        error:
+          lang === 'bn'
+            ? 'নাম, যোগাযোগ, তারিখ এবং সময় নির্বাচন আবশ্যক।'
+            : 'Name, contact, date, and time slot are required.',
+      });
+      return;
+    }
+
+    const compactDate = date.replace(/-/g, '').slice(0, 8) || new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const receiptId =
+      /^CS-[A-Za-z0-9-]{4,32}$/.test(clientReceiptId)
+        ? clientReceiptId
+        : `CS-${compactDate}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const issuedAt = new Date().toISOString();
+
+    const record = {
+      receiptId,
+      issuedAt,
+      name,
+      organization,
+      contact,
+      topic,
+      meetingMode,
+      zoomLink,
+      meetingLocation,
+      date,
+      timeSlot,
+      notes,
+      lang,
+    };
+
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      const file = path.join(DATA_DIR, 'meeting-requests.json');
+      let existing: Array<Record<string, unknown>> = [];
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+        if (Array.isArray(parsed)) existing = parsed;
+      }
+      const filtered = existing.filter((item) => item?.receiptId !== receiptId);
+      fs.writeFileSync(
+        file,
+        JSON.stringify([record, ...filtered].slice(0, 100), null, 2),
+        'utf-8'
+      );
+    } catch {
+      // Non-fatal persistence fallback
+    }
+
+    res.json({
+      ok: true,
+      receiptId,
+      issuedAt,
+      stored: true,
+      whatsappDispatched: false,
+      smsDispatched: false,
     });
   });
 
@@ -1402,15 +1755,6 @@ Facts about Md. Ibrahim (মোঃ ইব্রাহিম): Born 24 Apr 2007; 
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Portfolio server running at http://localhost:${PORT}`);
-    // Pre-warm natural Bengali & English phone call greetings cleanly in background
-    setTimeout(() => {
-      void synthesizeSpeechAudio(
-        'হ্যালো? আসসালামু আলাইকুম! জি, আমি মিসেস মিতু আক্তার আইরিন বলছি, মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট। চব্বিশ ঘণ্টা যেকোনো প্রয়োজনেই কল করতে পারেন, হ্যাঁ বলুন, আজ আপনাকে কীভাবে সাহায্য করতে পারি?',
-        'bn',
-        'phone',
-        'airin'
-      );
-    }, 800);
   });
 }
 

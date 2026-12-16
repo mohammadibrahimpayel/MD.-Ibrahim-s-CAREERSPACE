@@ -1,7 +1,20 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Lock, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react';
-import type { Language, PortfolioData } from '../data/portfolioData';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { CheckCircle2, Download, Lock, MessageCircle, Plus, RotateCcw, Save, Trash2, Upload, X } from 'lucide-react';
+import {
+  DEFAULT_PORTFOLIO_DATA,
+  type Language,
+  type PortfolioData,
+} from '../data/portfolioData';
 import { verifyOwnerPasscode } from '../utils/portfolioLogic';
+import {
+  buildClientFinalReceiptWhatsAppUrl,
+  confirmServiceOrderReceiptPayment,
+  downloadServiceOrderPdf,
+  formatBdt,
+  type ServiceOrderReceipt,
+} from '../utils/serviceBookingLogic';
+
+const STORAGE_ORDERS_KEY = 'ibrahim_service_orders_v1';
 
 interface OwnerStudioModalProps {
   isOpen: boolean;
@@ -28,8 +41,51 @@ export function OwnerStudioModal({
   const [newPhotoTitleEn, setNewPhotoTitleEn] = useState('');
   const [newPhotoTitleBn, setNewPhotoTitleBn] = useState('');
   const [newPhotoUrl, setNewPhotoUrl] = useState('');
+  const [savedOrders, setSavedOrders] = useState<ServiceOrderReceipt[]>([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const raw = localStorage.getItem(STORAGE_ORDERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as ServiceOrderReceipt[];
+        if (Array.isArray(parsed)) setSavedOrders(parsed);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const handleConfirmOrderPaymentAndSend = async (order: ServiceOrderReceipt) => {
+    const finalReceipt = confirmServiceOrderReceiptPayment(order, lang, data);
+    const updated = savedOrders.map((o) =>
+      o.orderId === order.orderId ? finalReceipt : o
+    );
+    setSavedOrders(updated);
+    try {
+      localStorage.setItem(STORAGE_ORDERS_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignore storage errors
+    }
+    await downloadServiceOrderPdf(finalReceipt, lang, data);
+    const clientWaUrl = buildClientFinalReceiptWhatsAppUrl(finalReceipt);
+    const anchor = document.createElement('a');
+    anchor.href = clientWaUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
 
   const handleUnlock = (e: FormEvent) => {
     e.preventDefault();
@@ -318,7 +374,7 @@ export function OwnerStudioModal({
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                    Facebook URL
+                    Facebook Profile URL
                   </label>
                   <input
                     type="text"
@@ -327,6 +383,54 @@ export function OwnerStudioModal({
                       setDraft((prev) => ({
                         ...prev,
                         contact: { ...prev.contact, facebook: e.target.value },
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                    Personal Official Facebook Page URL
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.contact.facebookPersonalPage ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        contact: { ...prev.contact, facebookPersonalPage: e.target.value },
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                    RNI Graphics Official Facebook Page URL
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.contact.facebookRniGraphicsPage ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        contact: { ...prev.contact, facebookRniGraphicsPage: e.target.value },
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                    Official YouTube Channel URL
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.contact.youtubeChannel ?? ''}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        contact: { ...prev.contact, youtubeChannel: e.target.value },
                       }))
                     }
                     className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-900"
@@ -431,6 +535,88 @@ export function OwnerStudioModal({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Pending Orders & Final Payment Received Receipt Issuer */}
+            <div className="rounded-xl border border-amber-300/60 bg-amber-50/40 p-4 dark:border-amber-700/40 dark:bg-amber-950/20">
+              <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                {lang === 'bn'
+                  ? `অর্ডার পেমেন্ট যাচাই ও চূড়ান্ত WhatsApp রিসিপ্ট (${savedOrders.length})`
+                  : `Order Payment Verification & Final WhatsApp Receipt (${savedOrders.length})`}
+              </p>
+              <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                {lang === 'bn'
+                  ? 'টাকা গ্রহণ নিশ্চিত হলে নিচের বাটনে ক্লিক করে ক্লায়েন্টের WhatsApp-এ ফাইনাল পেমেন্ট রিসিপ্ট ও PDF পাঠান।'
+                  : 'Once you receive payment on 01752736311, click below to issue the Final Payment Received PDF & send it to the client on WhatsApp.'}
+              </p>
+
+              {savedOrders.length === 0 ? (
+                <p className="mt-2.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  {lang === 'bn'
+                    ? 'এই ব্রাউজারে এখনো কোনো পেন্ডিং অর্ডার জমা হয়নি।'
+                    : 'No client orders saved on this browser yet.'}
+                </p>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {savedOrders.map((order) => {
+                    const isPaid = order.paymentStatus === 'received';
+                    return (
+                      <div
+                        key={order.orderId}
+                        className="rounded-lg border border-zinc-200 bg-white p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-zinc-900 dark:text-zinc-100">
+                            {order.orderId} · {order.clientName} ({order.clientPhone})
+                          </span>
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              isPaid
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            }`}
+                          >
+                            {isPaid ? 'PAYMENT RECEIVED' : 'PENDING'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                          {order.packageTitle} · Advance: {formatBdt(order.advanceBdt)} · TrxID: {order.transactionId}
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void handleConfirmOrderPaymentAndSend(order)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            {isPaid ? (
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isPaid
+                                ? lang === 'bn'
+                                  ? 'আবার WhatsApp-এ ফাইনাল রিসিপ্ট পাঠান'
+                                  : 'Resend Final Receipt on WhatsApp'
+                                : lang === 'bn'
+                                  ? 'পেমেন্ট গ্রহণ নিশ্চিত → WhatsApp-এ ফাইনাল রিসিপ্ট পাঠান'
+                                  : 'Confirm Received → Send Final Receipt on WhatsApp'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void downloadServiceOrderPdf(order, lang, data)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          >
+                            <Download className="h-3 w-3" aria-hidden="true" />
+                            <span>PDF</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {statusMessage && (

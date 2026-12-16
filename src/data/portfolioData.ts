@@ -93,6 +93,13 @@ export interface ProfileVideoReel {
   chapters: VideoReelChapter[];
 }
 
+export interface AssistantPersonaEntry {
+  id: 'primary' | 'secondary' | 'tertiary';
+  name: LocalizedText;
+  title: LocalizedText;
+  voiceGender: 'female' | 'male';
+}
+
 export interface PortfolioData {
   profile: {
     name: LocalizedText;
@@ -123,6 +130,9 @@ export interface PortfolioData {
     linkedin: string;
     instagram: string;
     facebook: string;
+    facebookPersonalPage?: string;
+    facebookRniGraphicsPage?: string;
+    youtubeChannel?: string;
     behance: string;
   };
   metrics: Array<{
@@ -141,6 +151,7 @@ export interface PortfolioData {
   reviews: ReviewItem[];
   faqs: FaqItem[];
   videoReel?: ProfileVideoReel;
+  assistantPersonas?: AssistantPersonaEntry[];
   galleryVersion?: number;
 }
 
@@ -152,8 +163,8 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
       bn: 'মোঃ ইব্রাহিম',
     },
     brandTitle: {
-      en: "Md. Ibrahim's CAREERSPACE",
-      bn: "Md. Ibrahim's CAREERSPACE",
+      en: 'Ibrahim ProfileHub',
+      bn: 'Ibrahim ProfileHub',
     },
     kicker: {
       en: 'Computer Science Engineer-in-Training · RNI Graphics Founder · Chattogram',
@@ -170,12 +181,12 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     portraitUrl: '/assets/aistudio/WhatsApp_Image_2025-08-01_at_20.22.55_2de43de6_5f145837.jpg',
     cvPdfUrl: '/assets/aistudio/Curriculum_Vitae_-_Md._Ibrahim__6__eb9c964b.pdf',
     availabilityLabel: {
-      en: 'Available 24/7 for Executive Roles, Agency Retainers & Direct Consultations',
-      bn: 'চাকরি, এজেন্সি প্রজেক্ট ও সরাসরি পরামর্শের জন্য ২৪/৭ সার্বক্ষণিক যোগাযোগ',
+      en: 'Open to High-Impact On-Site (Chattogram) & Remote Roles · Immediate Value',
+      bn: 'চট্টগ্রামে অফিস (অন-সাইট) ও রিমোট কর্পোরেট পদের জন্য প্রস্তুত · প্রথম দিন থেকেই কার্যকর অবদান',
     },
     aboutSummary: {
-      en: 'Since 2016, from a young age, I have been deeply immersed in the IT sector, Information & Communication Technology (ICT), online digital workflows, and continuous technology research—constantly learning, testing, and applying emerging tools in real work. Building on that foundation, I founded and led RNI Graphics with collaborative teams, contributed creative media at Techjafra Agency, and am pursuing a Diploma in Computer Science & Technology to help businesses scale with discipline and reliability.',
-      bn: '২০১৬ সাল থেকে, ছোটবেলা থেকেই আইটি সেক্টর, তথ্য ও যোগাযোগ প্রযুক্তি (ICT), অনলাইনে নানাবিধ কাজ এবং আধুনিক টেকনোলজি নিয়ে আমি গভীরভাবে চিন্তাভাবনা, গবেষণা ও নিয়মিত জ্ঞানার্জন করে আসছি—এবং তা বাস্তব কাজে প্রয়োগ করছি। এই দীর্ঘ অভিজ্ঞতার ভিত্তিতে নিজস্ব এজেন্সি RNI Graphics প্রতিষ্ঠা ও টিম পরিচালনার পাশাপাশি টেকজাফরা এজেন্সিসহ বিভিন্ন প্রতিষ্ঠানে ডিজাইন, ভিডিও এডিটিং ও ডিজিটাল অপারেশনে কাজ করেছি।',
+      en: 'Since 2016, from a young age, I have been deeply immersed in the IT sector, Information & Communication Technology (ICT), online digital workflows, and continuous technology research—constantly learning, testing, and applying emerging tools in real work. Building on that foundation, I founded and led RNI Graphics with collaborative teams, partnered with companies including TechZafra, AirCon Expert, and Gadget Land as a Video Editor & Graphic Designer, and am pursuing a Diploma in Computer Science & Technology.',
+      bn: '২০১৬ সাল থেকে, ছোটবেলা থেকেই আইটি সেক্টর, তথ্য ও যোগাযোগ প্রযুক্তি (ICT), অনলাইনে নানাবিধ কাজ এবং আধুনিক টেকনোলজি নিয়ে আমি গভীরভাবে চিন্তাভাবনা, গবেষণা ও নিয়মিত জ্ঞানার্জন করে আসছি—এবং তা বাস্তব কাজে প্রয়োগ করছি। এই দীর্ঘ অভিজ্ঞতার ভিত্তিতে নিজস্ব এজেন্সি RNI Graphics প্রতিষ্ঠার পাশাপাশি TechZafra, AirCon Expert ও Gadget Land - গ্যাজেট ল্যান্ডসহ অসংখ্য প্রতিষ্ঠানের সাথে গ্রাফিক ডিজাইন, ভিডিও এডিটিং ও ডিজিটাল অপারেশনে কাজ করেছি।',
     },
     fatherName: {
       en: 'Nasir Mia (Expatriate)',
@@ -223,6 +234,9 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     linkedin: 'https://www.linkedin.com/in/mohammad-ibrahim-payel',
     instagram: 'https://www.instagram.com/mohammad_ibrahim_payel',
     facebook: 'https://www.facebook.com/mohammadibrahimpayel1',
+    facebookPersonalPage: 'https://www.facebook.com/mohammadibrahimeditz',
+    facebookRniGraphicsPage: 'https://www.facebook.com/rnigraphics',
+    youtubeChannel: 'https://www.youtube.com/@mohammadibrahimeditz225',
     behance: 'https://www.behance.net/mohammadibrahimeditz',
   },
   metrics: [
@@ -353,12 +367,12 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
         bn: 'ন্যাশনাল পলিটেকনিক কলেজ (NPC), চট্টগ্রাম',
       },
       period: {
-        en: 'Ongoing',
-        bn: 'চলমান',
+        en: 'Ongoing · Engineering Track',
+        bn: 'চলমান · ইঞ্জিনিয়ারিং প্রোগ্রাম',
       },
       details: {
-        en: 'Pursuing formal computer science engineering studies alongside active practical research in AI tools, web systems, and digital operations.',
-        bn: 'কম্পিউটার সায়েন্স অ্যান্ড ইঞ্জিনিয়ারিং বিষয়ে পড়াশোনার পাশাপাশি এআই, ওয়েব টেকনোলজি ও আইটি সেক্টরে নিয়মিত গবেষণা ও প্রয়োগ।',
+        en: 'Building rigorous software, database, networking, and systems fundamentals while applying modern AI workflows and IT operations directly in production.',
+        bn: 'সফটওয়্যার, ডেটাবেস, নেটওয়ার্কিং ও কম্পিউটার সিস্টেমের একাডেমিক শিক্ষার পাশাপাশি আধুনিক এআই ওয়ার্কফ্লো ও বাস্তব আইটি অপারেশনে সরাসরি প্রয়োগ।',
       },
     },
     {
@@ -376,8 +390,8 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
         bn: 'উত্তীর্ণ · ২০২৬',
       },
       details: {
-        en: 'Passed SSC from the Science group with strong analytical and technical foundations.',
-        bn: 'বিজ্ঞান বিভাগ থেকে সফলতার সাথে এসএসসি পরীক্ষায় উত্তীর্ণ।',
+        en: 'Completed secondary education in the Science track with disciplined analytical reasoning, mathematics, and ICT excellence.',
+        bn: 'বিজ্ঞান বিভাগ থেকে শক্তিশালী বিশ্লেষণী দক্ষতা, গণিত ও তথ্যপ্রযুক্তি ভিত্তিসহ সফলতার সাথে এসএসসি উত্তীর্ণ।',
       },
     },
   ],
@@ -435,25 +449,25 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     {
       id: 'exp-techjafra',
       role: {
-        en: 'Video Editor, Graphics Designer & Digital Operations',
-        bn: 'ভিডিও এডিটর ও গ্রাফিক্স ডিজাইনার',
+        en: 'Video Editor, Graphic Designer & Strategic Collaborator',
+        bn: 'ভিডিও এডিটর, গ্রাফিক ডিজাইনার ও কর্পোরেট পার্টনারশিপ',
       },
       organization: {
-        en: 'Techjafra Agency & Partner Organizations',
-        bn: 'টেকজাফরা এজেন্সি ও বিভিন্ন প্রতিষ্ঠান',
+        en: 'TechZafra, Gadget Land, AirCon Expert & Partner Companies',
+        bn: 'TechZafra, Gadget Land - গ্যাজেট ল্যান্ড, AirCon Expert ও বিভিন্ন প্রতিষ্ঠান',
       },
       period: {
-        en: 'Creative Media & Digital Execution',
-        bn: 'ক্রিয়েটিভ মিডিয়া ও ডিজিটাল অপারেশন',
+        en: 'Client Brands & Strategic Alliances',
+        bn: 'ব্র্যান্ড কোলাবোরেশন ও প্রোডাকশন',
       },
       highlights: {
         en: [
-          'Produced engaging promotional video edits and branded social media graphics tailored to client marketing objectives.',
-          'Supported day-to-day digital media workflows, content formatting, and online campaign execution.',
+          'Served Gadget Land as Video Editor & Graphic Designer and formed official RNI Graphics strategic partnerships with TechZafra and AirCon Expert.',
+          'Delivered complete brand identity packages (Logo PNG, Facebook Banner, Social Posts, ID Card & Business Card) and media campaigns across numerous partner businesses.',
         ],
         bn: [
-          'বিভিন্ন প্রতিষ্ঠানের জন্য মার্কেটিং ভিডিও এডিটিং এবং প্রফেশনাল গ্রাফিক ডিজাইন তৈরি।',
-          'কনটেন্ট প্রোডাকশন, সোশ্যাল মিডিয়া ব্র্যান্ডিং এবং নিয়মিত ডিজিটাল অপারেশন কাজে সরাসরি দায়িত্ব পালন।',
+          'Gadget Land - গ্যাজেট ল্যান্ড-এ ভিডিও এডিটর ও গ্রাফিক ডিজাইনার হিসেবে কাজ এবং TechZafra ও AirCon Expert-এর সাথে RNI Graphics-এর অফিশিয়াল স্ট্র্যাটেজিক কোলাবোরেশন।',
+          'AirCon Expert-সহ অনেক কোম্পানির জন্য পূর্ণাঙ্গ ব্র্যান্ডিং প্যাকেজ (লোগো PNG, ফেসবুক ব্যানার, সোশ্যাল পোস্ট, আইডি কার্ড, বিজনেস কার্ড) ও মার্কেটিং ভিডিও ডেলিভারি।',
         ],
       },
     },
@@ -728,8 +742,8 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
       authorName: { en: 'Naimur Rahman', bn: 'নাঈমুর রহমান' },
       authorRole: { en: 'Creative Coordinator', bn: 'ক্রিয়েটিভ কো-অর্ডিনেটর' },
       organization: {
-        en: 'Techjafra Agency Collaboration',
-        bn: 'টেকজাফরা এজেন্সি কোলাবোরেশন',
+        en: 'TechZafra Collaboration',
+        bn: 'TechZafra কোলাবোরেশন',
       },
       initials: 'NR',
       serviceTag: {
@@ -819,12 +833,12 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
       id: 'faq-hiring-availability',
       category: 'hiring',
       question: {
-        en: 'Is Md. Ibrahim available for on-site roles in Chattogram as well as remote work?',
-        bn: 'মোঃ ইব্রাহিম কি চট্টগ্রামে সরাসরি অফিস এবং রিমোট—উভয় ধরনের কাজের জন্য অ্যাভেইলেবল?',
+        en: 'Is Md. Ibrahim available for both Offline (On-Site) and Online (Remote) jobs in Chattogram?',
+        bn: 'মোঃ ইব্রাহিম কি চট্টগ্রামে অফলাইন (সরাসরি অফিস) ও অনলাইন (রিমোট)—২ ভাবেই চাকরি করতে পারবেন?',
       },
       answer: {
-        en: 'Yes. Based in Halishahar B-Block, Chattogram, he is available for local on-site office/IT support roles coordinated with his CST study schedule, as well as 24/7 remote e-commerce administration, creative media, and web projects nationwide.',
-        bn: 'হ্যাঁ। হালিশহর বি-ব্লক, চট্টগ্রামে অবস্থান করায় পড়াশোনার সময়সূচির সাথে সমন্বয় করে চট্টগ্রামে সরাসরি অফিস/আইটি সাপোর্ট এবং সারা দেশে ২৪/৭ রিমোট ই-কমার্স মডারেশন, ডিজাইন ও ওয়েব প্রজেক্টে কাজ করতে প্রস্তুত।',
+        en: 'Yes. Based in Halishahar B-Block, Chattogram, he is available for BOTH Offline (on-site office roles across Chattogram — Halishahar, Agrabad, GEC, Nasirabad, Chawkbazar) and Online (remote/hybrid e-commerce, creative media, office IT & web roles).',
+        bn: 'হ্যাঁ। হালিশহর বি-ব্লক, চট্টগ্রামে অবস্থান করায় তিনি চট্টগ্রামে অফলাইন (হালিশহর, আগ্রাবাদ, জিইসি, নাসিরাবাদ ও যেকোনো সরাসরি অফিস) এবং অনলাইন (রিমোট/বাসা থেকে ই-কমার্স, গ্রাফিক-ভিডিও, আইটি ও ওয়েব)—উভয়ভাবেই চাকরি করতে সম্পূর্ণ প্রস্তুত।',
       },
     },
     {
@@ -838,6 +852,44 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
         en: 'You can preview or download his official PDF CV directly from the Resume section, call the 24/7 hotlines (+8809611525249 / +8809697136311), message on WhatsApp (+8801752736311), or submit the Meeting Scheduler form for instant dispatch.',
         bn: 'ওয়েবসাইটের সিভি সেকশন থেকে সরাসরি অফিসিয়াল পিডিএফ সিভি ডাউনলোড করতে পারেন, ২৪/৭ হটলাইন (+8809611525249 / +8809697136311) বা হোয়াটসঅ্যাপে (+8801752736311) যোগাযোগ করতে পারেন অথবা মিটিং সিডিউল ফর্ম পূরণ করতে পারেন।',
       },
+    },
+  ],
+  assistantPersonas: [
+    {
+      id: 'primary',
+      name: {
+        en: 'Aryan Mahmud',
+        bn: 'আরিয়ান মাহমুদ',
+      },
+      title: {
+        en: 'Lead Executive Coordinator · Assistant to Md. Ibrahim',
+        bn: 'লিড এক্সিকিউটিভ কো-অর্ডিনেটর · মোঃ ইব্রাহিমের প্রতিনিধি',
+      },
+      voiceGender: 'male',
+    },
+    {
+      id: 'secondary',
+      name: {
+        en: 'Tahmid Hasan',
+        bn: 'তাহমিদ হাসান',
+      },
+      title: {
+        en: 'Client & Operations Liaison · Assistant to Md. Ibrahim',
+        bn: 'ক্লায়েন্ট ও অপারেশন লিয়াজোঁ · মোঃ ইব্রাহিমের প্রতিনিধি',
+      },
+      voiceGender: 'male',
+    },
+    {
+      id: 'tertiary',
+      name: {
+        en: 'Rayan Chowdhury',
+        bn: 'রায়ান চৌধুরী',
+      },
+      title: {
+        en: 'Technical & Media Desk Lead · Assistant to Md. Ibrahim',
+        bn: 'টেকনিক্যাল ও মিডিয়া ডেস্ক লিড · মোঃ ইব্রাহিমের প্রতিনিধি',
+      },
+      voiceGender: 'male',
     },
   ],
 };

@@ -1,3 +1,5 @@
+import { resolvePublicAssetUrl } from '../utils/portfolioLogic';
+
 interface BrandLogoProps {
   title?: string;
   subtitle?: string;
@@ -23,6 +25,7 @@ export function BrandMark({
   imageClassName?: string;
 }) {
   const isCustomImage = imageSrc !== OFFICIAL_LOGO_IMAGE_URL;
+  const resolvedSrc = resolvePublicAssetUrl(imageSrc);
 
   return (
     <span
@@ -36,7 +39,7 @@ export function BrandMark({
       } ${className}`}
     >
       <img
-        src={imageSrc}
+        src={resolvedSrc}
         alt={imageAlt}
         draggable={false}
         className={
@@ -49,7 +52,7 @@ export function BrandMark({
 }
 
 export function BrandLogo({
-  title = "Md. Ibrahim's CAREERSPACE",
+  title = 'Ibrahim ProfileHub',
   subtitle,
   size = 'md',
   inverted = false,
@@ -67,49 +70,44 @@ export function BrandLogo({
 
   const titleSize =
     size === 'sm'
-      ? 'text-[11.5px] sm:text-[13px]'
+      ? 'text-[12px] sm:text-[13.5px]'
       : size === 'lg'
-        ? 'text-[15px] sm:text-[17px]'
-        : 'text-[12px] sm:text-[14px]';
+        ? 'text-[15.5px] sm:text-[17.5px]'
+        : 'text-[13px] sm:text-[15px]';
 
-  const trimmedTitle = title.trim() || "Md. Ibrahim's CAREERSPACE";
-  const isCareerspaceBrand = /careerspace/i.test(trimmedTitle);
-  const careerspacePrefix = isCareerspaceBrand
-    ? trimmedTitle.replace(/\s*careerspace\s*$/i, '').trim()
+  const trimmedTitle = title.trim() || 'Ibrahim ProfileHub';
+  const isProfileHubBrand = /profilehub/i.test(trimmedTitle);
+  const profileHubPrefix = isProfileHubBrand
+    ? trimmedTitle.replace(/\s*profilehub\s*$/i, '').trim()
     : '';
 
   return (
-    <span className="inline-flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
+    <span className="inline-flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3">
       <BrandMark className={emblemSize} inverted={inverted} />
 
       {showWordmark && (
         <>
           <span
             aria-hidden="true"
-            className={`w-[1.5px] shrink-0 rounded-full bg-gradient-to-b from-amber-500/85 via-amber-400 to-amber-600/45 ${dividerHeight}`}
+            className={`w-[1.5px] shrink-0 rounded-full bg-gradient-to-b from-[#9E7322] via-[#D4AF37] to-[#9E7322]/30 ${dividerHeight}`}
           />
 
           <span className="flex min-w-0 flex-col leading-none">
-            {isCareerspaceBrand && careerspacePrefix ? (
+            {isProfileHubBrand && profileHubPrefix ? (
               <span
-                className={`font-display flex items-center whitespace-nowrap font-bold tracking-[0.02em] ${titleSize} ${
-                  inverted ? 'text-white' : 'text-zinc-950 dark:text-zinc-50'
+                className={`font-display flex items-baseline gap-1 whitespace-nowrap font-bold tracking-tight ${titleSize} ${
+                  inverted ? 'text-[#F6F3EC]' : 'text-[#111318] dark:text-[#F6F3EC]'
                 }`}
               >
-                <span>{careerspacePrefix}</span>
-                <span
-                  aria-hidden="true"
-                  className="mx-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]"
-                />
-                <span className="sr-only"> </span>
-                <span className="font-extrabold uppercase tracking-[0.07em] text-amber-600 dark:text-amber-400">
-                  CAREERSPACE
+                <span>{profileHubPrefix}</span>
+                <span className="font-extrabold tracking-[0.015em] text-[#9E7322] dark:text-[#E5C158]">
+                  ProfileHub
                 </span>
               </span>
             ) : (
               <span
-                className={`font-display whitespace-nowrap font-bold tracking-[0.04em] ${titleSize} ${
-                  inverted ? 'text-white' : 'text-zinc-950 dark:text-zinc-50'
+                className={`font-display whitespace-nowrap font-bold tracking-[0.02em] ${titleSize} ${
+                  inverted ? 'text-[#F6F3EC]' : 'text-[#111318] dark:text-[#F6F3EC]'
                 }`}
               >
                 {trimmedTitle}
@@ -118,7 +116,7 @@ export function BrandLogo({
 
             {subtitle && (
               <span
-                className={`mt-1 truncate text-[10px] font-medium tracking-[0.05em] uppercase ${
+                className={`mt-1 text-[10px] font-medium leading-snug tracking-[0.04em] ${
                   inverted
                     ? 'text-zinc-400'
                     : 'text-zinc-500 dark:text-zinc-400'

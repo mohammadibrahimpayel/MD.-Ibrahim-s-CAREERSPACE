@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -29,6 +29,7 @@ import {
   buildChatTranscriptSummary,
   buildVoiceCallGreeting,
   buildWhatsAppUrl,
+  CHAT_ASSISTANT_PERSONAS,
   detectConversationLanguage,
   downloadCvPdf,
   extractSupportActions,
@@ -41,10 +42,12 @@ import {
   parseChatBlocks,
   parseJsonResponseSafe,
   preparePhoneSpeechText,
+  resolvePublicAssetUrl,
   stripMarkdownForSpeech,
   type ChatActionLink,
   type ChatAssistantPersona,
   type ChatInlineSegment,
+  type MeetingMode,
 } from '../utils/portfolioLogic';
 
 interface ChatMessage {
@@ -70,12 +73,31 @@ type CallPhase = 'connecting' | 'listening' | 'thinking' | 'speaking';
 interface LiveChatWidgetProps {
   lang: Language;
   data: PortfolioData;
-  onScrollToSection: (id: string) => void;
+  isOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onScrollToSection: (id: string, meetingMode?: MeetingMode) => void;
   onOpenCvModal?: () => void;
 }
 
-const SESSION_STORAGE_KEY = 'ibrahim_live_chat_v4';
+const SESSION_STORAGE_KEY = 'ibrahim_live_chat_v5';
 const PERSONA_STEP_KEY = 'ibrahim_live_chat_persona_step_v1';
+const LEGACY_CUSTOM_ASSISTANTS_KEY = 'ibrahim_custom_assistants_v1';
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+const CONTAINS_BANGLA_SCRIPT_REGEX = /[\u0980-\u09F2\u09F4-\u09FF]/;
+
+function enforceReplyLanguagePurity(
+  reply: string,
+  targetLang: Language,
+  fallbackReply: string
+): string {
+  const cleaned = reply.trim();
+  if (!cleaned) return fallbackReply;
+  if (targetLang === 'en' && CONTAINS_BANGLA_SCRIPT_REGEX.test(cleaned)) {
+    return fallbackReply;
+  }
+  return cleaned;
+}
 
 function formatMessageTime(): string {
   try {
@@ -101,8 +123,8 @@ function buildWelcomeMessage(
     timestamp: formatMessageTime(),
     text:
       lang === 'bn'
-        ? `আসসালামু আলাইকুম! আমি মোহাম্মদ ইব্রাহিমের অ্যাসিস্ট্যান্ট **${assistantName}** বলছি। চাকরি, ২০১৬ থেকে তার আইটি ও প্রযুক্তি গবেষণা, ডিজাইন-ভিডিও-ওয়েব প্রজেক্ট, সিভি দেখা কিংবা **২৪/৭ লাইভ ভয়েস কল**—বাংলা বা ইংরেজিতে যেকোনো প্রশ্ন করুন, এখনই সাহায্য করছি।`
-        : `Welcome! I am **${assistantName}**, Assistant to Mohammad Ibrahim. Ask in English or Bangla via chat or our **24/7 Live Voice Call** about hiring, his IT journey since 2016, services, rates, or his CV.`,
+        ? `আসসালামু আলাইকুম! **Ibrahim's Instant Desk**-এ স্বাগতম। আমি **${assistantName}** (**ইব্রাহিমের প্রতিনিধি · টিম ইব্রাহিম**)। সিভি, দক্ষতা, ইন্টারভিউ সিডিউল কিংবা **২৪/৭ লাইভ ভয়েস কল**—যেকোনো প্রশ্ন করুন, এখনই সাহায্য করছি।`
+        : `Welcome to **Ibrahim's Instant Desk**! I am **${assistantName}** (**Ibrahim's Representative · Team Ibrahim**). Our team responds 24/7—ask about his CV, skills, job availability (On-Site in Chattogram & Online), or schedule an interview right away.`,
     actions: [
       {
         label: lang === 'bn' ? 'সিভি দেখুন' : 'View Official CV',
@@ -137,10 +159,20 @@ function renderSegments(segments: ChatInlineSegment[]) {
 export function LiveChatWidget({
   lang,
   data,
+  isOpen: controlledOpen,
+  onOpenChange,
   onScrollToSection,
   onOpenCvModal,
 }: LiveChatWidgetProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = controlledOpen ?? internalOpen;
+  const setIsOpen = (next: boolean) => {
+    if (controlledOpen === undefined) {
+      setInternalOpen(next);
+    }
+    onOpenChange?.(next);
+  };
+  const resolvedPortraitUrl = resolvePublicAssetUrl(data.profile.portraitUrl);
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -158,7 +190,13 @@ export function LiveChatWidget({
     }
     return 0;
   });
-  const activePersona = getAssistantPersonaByStep(personaStep);
+  const effectivePersonas = useMemo<ChatAssistantPersona[]>(() => {
+    return CHAT_ASSISTANT_PERSONAS.map((persona) => ({
+      ...persona,
+      voiceGender: 'male' as const,
+    }));
+  }, []);
+  const activePersona = getAssistantPersonaByStep(personaStep, effectivePersonas);
 
   // 24/7 Live Voice Call states
   const [callActive, setCallActive] = useState(false);
@@ -188,7 +226,7 @@ export function LiveChatWidget({
     } catch {
       // Ignore storage read errors
     }
-    return [buildWelcomeMessage(lang, data.profile.cvPdfUrl, getAssistantPersonaByStep(personaStep))];
+    return [buildWelcomeMessage(lang, data.profile.cvPdfUrl, activePersona)];
   });
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -212,9 +250,13 @@ export function LiveChatWidget({
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const unlockedAudioRef = useRef<HTMLAudioElement | null>(null);
   const sfxAudioCtxRef = useRef<AudioContext | null>(null);
+  const activePcmSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const pcmAbortRef = useRef<AbortController | null>(null);
   const pendingAudioRef = useRef<{ text: string; lang: Language } | null>(null);
   const ttsClientCacheRef = useRef<Map<string, string>>(new Map());
   const inFlightTtsRef = useRef<Map<string, Promise<string | null>>>(new Map());
+  const streamDisabledRef = useRef(false);
+  const audioUnlockedRef = useRef(false);
   const ttsSeqRef = useRef(0);
   const callTurnSeqRef = useRef(0);
   const callAbortRef = useRef<AbortController | null>(null);
@@ -258,6 +300,14 @@ export function LiveChatWidget({
       // Ignore storage write errors
     }
   }, [personaStep]);
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_CUSTOM_ASSISTANTS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -357,19 +407,52 @@ export function LiveChatWidget({
 
   const primeAudioElement = (): HTMLAudioElement | null => {
     if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    getSharedSfxContext();
     if (!unlockedAudioRef.current) {
       unlockedAudioRef.current = new Audio();
       unlockedAudioRef.current.preload = 'auto';
+    }
+    if (!audioUnlockedRef.current && !activeAudioRef.current) {
+      try {
+        const audio = unlockedAudioRef.current;
+        audio.muted = false;
+        audio.volume = 1;
+        audio.src = SILENT_WAV_DATA_URI;
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            audioUnlockedRef.current = true;
+          }).catch(() => {
+            // Will retry on next interaction or use AudioContext decodeAudioData
+          });
+        } else {
+          audioUnlockedRef.current = true;
+        }
+      } catch {
+        // Ignore gesture unlock errors
+      }
     }
     return unlockedAudioRef.current;
   };
 
   const stopActiveSpeech = () => {
     ttsSeqRef.current += 1;
+    pcmAbortRef.current?.abort();
+    pcmAbortRef.current = null;
     if (speechTimeoutRef.current) {
       window.clearTimeout(speechTimeoutRef.current);
       speechTimeoutRef.current = null;
     }
+    for (const src of activePcmSourcesRef.current) {
+      try {
+        src.onended = null;
+        src.stop();
+        src.disconnect();
+      } catch {
+        // Ignore already stopped Web Audio buffer
+      }
+    }
+    activePcmSourcesRef.current = [];
     if (activeAudioRef.current) {
       try {
         activeAudioRef.current.onended = null;
@@ -451,18 +534,16 @@ export function LiveChatWidget({
   const quickTopics =
     lang === 'bn'
       ? [
-          'সিভি দেখুন',
-          '২০১৬ থেকে অভিজ্ঞতা',
-          'রেট ও প্রাইসিং',
-          'ডেলিভারি সময়',
-          'যোগাযোগ',
+          'সিভি চাই',
+          'ইন্টারভিউ সিডিউল',
+          'দক্ষতা সম্পর্কে',
+          'যোগাযোগ তথ্য',
         ]
       : [
-          'View CV',
-          'IT Research (2016+)',
-          'Rates & Pricing',
-          'Turnaround',
-          'Contact',
+          'Request CV',
+          'Schedule Interview',
+          'Ask About Skills',
+          'Contact Details',
         ];
 
   const handleCopy = async (id: string, text: string) => {
@@ -483,7 +564,7 @@ export function LiveChatWidget({
     setIsStreaming(false);
     const nextStep = personaStep + 1;
     setPersonaStep(nextStep);
-    const nextPersona = getAssistantPersonaByStep(nextStep);
+    const nextPersona = getAssistantPersonaByStep(nextStep, effectivePersonas);
     const fresh = [buildWelcomeMessage(lang, data.profile.cvPdfUrl, nextPersona)];
     setMessages(fresh);
     try {
@@ -767,12 +848,12 @@ export function LiveChatWidget({
           targetLang === 'bn'
             ? matchingVoices[0]?.lang || 'bn-BD'
             : matchingVoices[0]?.lang || 'en-US';
-        utterance.rate = targetLang === 'bn' ? 0.98 : 1.02;
-        utterance.pitch = 1.04;
+        utterance.rate = 1.0;
+        utterance.pitch = 1.0;
 
         const preferredVoice =
           matchingVoices.find((v) =>
-            /female|woman|nabanita|tanisha|bashkar|google|samantha|victoria|zira/i.test(
+            /male|man|pradeep|bashkar|david|daniel|alex|arthur|guy|rishi|google/i.test(
               v.name
             )
           ) || matchingVoices[0];
@@ -833,7 +914,7 @@ export function LiveChatWidget({
     const clean = preparePhoneSpeechText(spokenText, targetLang).slice(0, 600);
     if (!clean) return null;
 
-    const cacheKey = `${targetLang}:${callStyle}:${activePersona.id}:${clean}`;
+    const cacheKey = `${targetLang}:${callStyle}:${activePersona.id}:${activePersona.voiceGender}:${clean}`;
     const cached = ttsClientCacheRef.current.get(cacheKey);
     if (cached) return cached;
 
@@ -842,7 +923,7 @@ export function LiveChatWidget({
 
     const pendingPromise = (async (): Promise<string | null> => {
       const controller = new AbortController();
-      const ttsTimer = window.setTimeout(() => controller.abort(), 6000);
+      const ttsTimer = window.setTimeout(() => controller.abort(), 10500);
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
@@ -853,6 +934,7 @@ export function LiveChatWidget({
             lang: targetLang,
             callStyle,
             assistantId: activePersona.id,
+            voiceGender: activePersona.voiceGender,
           }),
         });
         window.clearTimeout(ttsTimer);
@@ -884,6 +966,283 @@ export function LiveChatWidget({
     }
   };
 
+  const playStreamingTtsPcm = async (
+    spokenText: string,
+    targetLang: Language,
+    callStyle: 'phone' | 'clean',
+    mySpeechSeq: number,
+    onDone: () => void
+  ): Promise<boolean> => {
+    const clean = preparePhoneSpeechText(spokenText, targetLang).slice(0, 600);
+    if (!clean) return false;
+
+    const cacheKey = `${targetLang}:${callStyle}:${activePersona.id}:${activePersona.voiceGender}:${clean}`;
+    // If complete audio is already cached/in-flight on client or stream returned 204/404, use /api/tts directly
+    if (
+      streamDisabledRef.current ||
+      ttsClientCacheRef.current.has(cacheKey) ||
+      inFlightTtsRef.current.has(cacheKey)
+    ) {
+      return false;
+    }
+
+    const ctx = getSharedSfxContext();
+    if (!ctx) return false;
+
+    const controller = new AbortController();
+    pcmAbortRef.current = controller;
+    let firstByteTimer: number | null = window.setTimeout(() => {
+      controller.abort();
+    }, 4500);
+
+    try {
+      const res = await fetch('/api/tts/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          text: clean,
+          lang: targetLang,
+          callStyle,
+          assistantId: activePersona.id,
+          voiceGender: activePersona.voiceGender,
+        }),
+      });
+      if (firstByteTimer) {
+        window.clearTimeout(firstByteTimer);
+        firstByteTimer = null;
+      }
+
+      if (!res.ok || res.status === 204 || !res.body) {
+        if (res.status === 204 || res.status === 404) {
+          streamDisabledRef.current = true;
+        }
+        return false;
+      }
+      if (mySpeechSeq !== ttsSeqRef.current) return true;
+
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise((r) => setTimeout(r, 120)),
+        ]);
+      }
+      if (ctx.state === 'suspended') {
+        controller.abort();
+        return false;
+      }
+
+      const reader = res.body.getReader();
+      let leftoverByte: number | null = null;
+      let nextStartTime = ctx.currentTime + 0.025;
+      let receivedAnyAudio = false;
+      let lastSource: AudioBufferSourceNode | null = null;
+      const playbackRate = 1.0;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (mySpeechSeq !== ttsSeqRef.current) {
+          controller.abort();
+          return true;
+        }
+        if (!value || value.length === 0) continue;
+
+        let combined: Uint8Array;
+        if (leftoverByte !== null) {
+          combined = new Uint8Array(value.length + 1);
+          combined[0] = leftoverByte;
+          combined.set(value, 1);
+          leftoverByte = null;
+        } else {
+          combined = value;
+        }
+
+        if (combined.length % 2 === 1) {
+          leftoverByte = combined[combined.length - 1];
+          combined = combined.subarray(0, combined.length - 1);
+        }
+        if (combined.length < 2) continue;
+
+        const sampleCount = combined.length / 2;
+        const float32 = new Float32Array(sampleCount);
+        const view = new DataView(combined.buffer, combined.byteOffset, combined.byteLength);
+        for (let i = 0; i < sampleCount; i += 1) {
+          float32[i] = view.getInt16(i * 2, true) / 32768;
+        }
+
+        const audioBuf = ctx.createBuffer(1, sampleCount, 24000);
+        audioBuf.copyToChannel(float32, 0);
+
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuf;
+        source.playbackRate.value = playbackRate;
+        source.connect(ctx.destination);
+
+        const startAt = Math.max(ctx.currentTime + 0.015, nextStartTime);
+        source.start(startAt);
+        nextStartTime = startAt + audioBuf.duration / playbackRate;
+
+        receivedAnyAudio = true;
+        lastSource = source;
+        activePcmSourcesRef.current.push(source);
+      }
+
+      if (!receivedAnyAudio || !lastSource) {
+        return false;
+      }
+
+      let finished = false;
+      const finishOnce = () => {
+        if (finished || mySpeechSeq !== ttsSeqRef.current) return;
+        finished = true;
+        if (speechTimeoutRef.current) {
+          window.clearTimeout(speechTimeoutRef.current);
+          speechTimeoutRef.current = null;
+        }
+        activePcmSourcesRef.current = [];
+        onDone();
+      };
+
+      const remainingMs = Math.max(80, (nextStartTime - ctx.currentTime) * 1000 + 180);
+      lastSource.onended = finishOnce;
+      speechTimeoutRef.current = window.setTimeout(finishOnce, remainingMs);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (firstByteTimer) {
+        window.clearTimeout(firstByteTimer);
+      }
+      if (pcmAbortRef.current === controller) {
+        pcmAbortRef.current = null;
+      }
+    }
+  };
+
+  const applyNaturalPlaybackRate = (
+    audio: HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean },
+    targetLang: Language
+  ) => {
+    audio.preservesPitch = true;
+    audio.webkitPreservesPitch = true;
+    audio.playbackRate = 1.0;
+  };
+
+  const playDataUrlViaAudioContext = async (
+    dataUrl: string,
+    targetLang: Language,
+    mySpeechSeq: number,
+    onDone: () => void
+  ): Promise<boolean> => {
+    const ctx = getSharedSfxContext();
+    if (!ctx) return false;
+    try {
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise((r) => setTimeout(r, 220)),
+        ]);
+      }
+      if (ctx.state === 'suspended') return false;
+
+      const commaIdx = dataUrl.indexOf(',');
+      if (commaIdx === -1) return false;
+      const base64Part = dataUrl.slice(commaIdx + 1);
+      const binary = atob(base64Part);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const decoded = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      if (mySpeechSeq !== ttsSeqRef.current) return true;
+
+      const playbackRate = 1.0;
+      const source = ctx.createBufferSource();
+      source.buffer = decoded;
+      source.playbackRate.value = playbackRate;
+      source.connect(ctx.destination);
+
+      let finished = false;
+      const finishOnce = () => {
+        if (finished || mySpeechSeq !== ttsSeqRef.current) return;
+        finished = true;
+        if (speechTimeoutRef.current) {
+          window.clearTimeout(speechTimeoutRef.current);
+          speechTimeoutRef.current = null;
+        }
+        activePcmSourcesRef.current = [];
+        onDone();
+      };
+
+      activePcmSourcesRef.current.push(source);
+      source.onended = finishOnce;
+      source.start(ctx.currentTime + 0.01);
+      const durationMs = Math.max(400, (decoded.duration / playbackRate) * 1000 + 220);
+      speechTimeoutRef.current = window.setTimeout(finishOnce, durationMs);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const playDataUrlWithFallback = async (
+    dataUrl: string,
+    targetLang: Language,
+    mySpeechSeq: number,
+    onDone: () => void
+  ): Promise<'played' | 'blocked'> => {
+    const audio = unlockedAudioRef.current || new Audio();
+    audio.muted = false;
+    audio.volume = 1;
+    audio.src = dataUrl;
+    applyNaturalPlaybackRate(audio, targetLang);
+    activeAudioRef.current = audio;
+
+    let handled = false;
+    audio.onended = () => {
+      if (handled) return;
+      handled = true;
+      if (activeAudioRef.current === audio) {
+        activeAudioRef.current = null;
+      }
+      if (mySpeechSeq === ttsSeqRef.current) {
+        onDone();
+      }
+    };
+    audio.onerror = () => {
+      if (handled) return;
+      handled = true;
+      if (activeAudioRef.current === audio) {
+        activeAudioRef.current = null;
+      }
+      if (mySpeechSeq === ttsSeqRef.current) {
+        void playDataUrlViaAudioContext(dataUrl, targetLang, mySpeechSeq, onDone).then((ok) => {
+          if (!ok && mySpeechSeq === ttsSeqRef.current) {
+            onDone();
+          }
+        });
+      }
+    };
+
+    try {
+      await audio.play();
+      audioUnlockedRef.current = true;
+      return 'played';
+    } catch {
+      if (activeAudioRef.current === audio) {
+        activeAudioRef.current = null;
+      }
+      const playedViaWebAudio = await playDataUrlViaAudioContext(
+        dataUrl,
+        targetLang,
+        mySpeechSeq,
+        onDone
+      );
+      return playedViaWebAudio ? 'played' : 'blocked';
+    }
+  };
+
   const speakAssistantReply = async (rawText: string, targetLang: Language) => {
     if (!callActiveRef.current) return;
     const spoken = preparePhoneSpeechText(rawText, targetLang);
@@ -905,6 +1264,14 @@ export function LiveChatWidget({
     pendingAudioRef.current = null;
     setNeedsAudioUnlock(false);
 
+    // Progressive low-latency PCM streaming when available (skipped automatically if cached/in-flight/204)
+    const streamed = await playStreamingTtsPcm(spoken, targetLang, 'phone', mySpeechSeq, () => {
+      if (mySpeechSeq === ttsSeqRef.current) {
+        finishSpeakingTurn();
+      }
+    });
+    if (streamed || !callActiveRef.current || mySpeechSeq !== ttsSeqRef.current) return;
+
     const dataUrl = await fetchTtsAudioDataUrl(spoken, targetLang, 'phone');
     if (!callActiveRef.current || mySpeechSeq !== ttsSeqRef.current) return;
     if (speakerMutedRef.current) {
@@ -913,39 +1280,18 @@ export function LiveChatWidget({
     }
 
     if (dataUrl) {
-      const audio = unlockedAudioRef.current || new Audio();
-      audio.muted = false;
-      audio.volume = 1;
-      audio.src = dataUrl;
-      activeAudioRef.current = audio;
-      audio.onended = () => {
-        if (activeAudioRef.current === audio) {
-          activeAudioRef.current = null;
-        }
+      const result = await playDataUrlWithFallback(dataUrl, targetLang, mySpeechSeq, () => {
         if (mySpeechSeq === ttsSeqRef.current) {
           finishSpeakingTurn();
         }
-      };
-      audio.onerror = () => {
-        if (activeAudioRef.current === audio) {
-          activeAudioRef.current = null;
-        }
-        if (mySpeechSeq === ttsSeqRef.current) {
-          speakViaBrowserSpeech(spoken, targetLang);
-        }
-      };
-      try {
-        await audio.play();
-        return;
-      } catch {
-        if (activeAudioRef.current === audio) {
-          activeAudioRef.current = null;
-        }
-        pendingAudioRef.current = { text: spoken, lang: targetLang };
-        setNeedsAudioUnlock(true);
-        finishSpeakingTurn();
+      });
+      if (result === 'played') {
         return;
       }
+      pendingAudioRef.current = { text: spoken, lang: targetLang };
+      setNeedsAudioUnlock(true);
+      finishSpeakingTurn();
+      return;
     }
 
     speakViaBrowserSpeech(spoken, targetLang);
@@ -956,8 +1302,8 @@ export function LiveChatWidget({
       stopActiveSpeech();
       return;
     }
-    primeAudioElement();
     stopActiveSpeech();
+    primeAudioElement();
     const mySpeechSeq = ttsSeqRef.current;
 
     const targetLang = detectConversationLanguage(rawText, lang);
@@ -965,27 +1311,19 @@ export function LiveChatWidget({
     if (!spoken) return;
 
     setSpeakingMsgId(msgId);
+    const streamed = await playStreamingTtsPcm(spoken, targetLang, 'clean', mySpeechSeq, () => {
+      setSpeakingMsgId((curr) => (curr === msgId ? null : curr));
+    });
+    if (streamed || mySpeechSeq !== ttsSeqRef.current) return;
+
     const dataUrl = await fetchTtsAudioDataUrl(spoken, targetLang, 'clean');
     if (mySpeechSeq !== ttsSeqRef.current) return;
 
     if (dataUrl) {
-      const audio = unlockedAudioRef.current || new Audio();
-      audio.muted = false;
-      audio.volume = 1;
-      audio.src = dataUrl;
-      activeAudioRef.current = audio;
-      audio.onended = () => {
-        if (activeAudioRef.current === audio) activeAudioRef.current = null;
+      const result = await playDataUrlWithFallback(dataUrl, targetLang, mySpeechSeq, () => {
         setSpeakingMsgId((curr) => (curr === msgId ? null : curr));
-      };
-      audio.onerror = () => {
-        if (activeAudioRef.current === audio) activeAudioRef.current = null;
-        setSpeakingMsgId((curr) => (curr === msgId ? null : curr));
-      };
-      try {
-        await audio.play();
-        return;
-      } catch {
+      });
+      if (result === 'blocked') {
         setSpeakingMsgId(null);
       }
     } else {
@@ -1040,10 +1378,12 @@ export function LiveChatWidget({
     let finalReplyText = fallback.text;
     let finalActions = fallback.actions;
 
-    if (geminiConfigured) {
+    // Direct verified topics respond immediately without delay.
+    // Novel open questions hit Gemini /api/chat (gemini-3.1-flash-lite) cleanly.
+    if (!fallback.directMatch && geminiConfigured) {
       const controller = new AbortController();
       callAbortRef.current = controller;
-      const timeoutId = window.setTimeout(() => controller.abort(), 3500);
+      const timeoutId = window.setTimeout(() => controller.abort(), 3200);
       try {
         const res = await fetch('/api/chat', {
           method: 'POST',
@@ -1053,7 +1393,7 @@ export function LiveChatWidget({
             message: trimmed,
             lang: replyLang,
             voiceMode: true,
-            assistantName: `${activePersona.name.bn} (${activePersona.name.en})`,
+            assistantName,
             history: buildChatHistoryPayload(messages),
             stream: false,
           }),
@@ -1063,7 +1403,12 @@ export function LiveChatWidget({
         if (res.ok) {
           const json = await parseJsonResponseSafe<{ reply?: string }>(res);
           if (json?.reply) {
-            finalReplyText = formatReplyForHumanVoice(json.reply, replyLang);
+            const voiceCandidate = formatReplyForHumanVoice(json.reply, replyLang);
+            finalReplyText = enforceReplyLanguagePurity(
+              voiceCandidate,
+              replyLang,
+              fallback.text
+            );
             finalActions = extractSupportActions(trimmed, finalReplyText, replyLang, data);
           }
         } else if (res.status === 400 || res.status === 403 || res.status === 503) {
@@ -1429,7 +1774,7 @@ export function LiveChatWidget({
     if (turnStep !== personaStep) {
       setPersonaStep(turnStep);
     }
-    const turnPersona = getAssistantPersonaByStep(turnStep);
+    const turnPersona = getAssistantPersonaByStep(turnStep, effectivePersonas);
     const turnAssistantName = turnPersona.name[replyLang];
 
     setIsSending(true);
@@ -1474,7 +1819,7 @@ export function LiveChatWidget({
           timedOutToInstant = true;
           controller.abort();
         }
-      }, 2800);
+      }, 4800);
 
       try {
         const res = await fetch('/api/chat', {
@@ -1484,7 +1829,7 @@ export function LiveChatWidget({
           body: JSON.stringify({
             message: trimmed,
             lang: replyLang,
-            assistantName: `${turnPersona.name.bn} (${turnPersona.name.en})`,
+            assistantName: turnAssistantName,
             history: historySnapshot,
             stream: true,
           }),
@@ -1547,6 +1892,9 @@ export function LiveChatWidget({
                   clearFirstTokenTimer();
                 }
                 assembled += payload.delta;
+                if (replyLang === 'en' && CONTAINS_BANGLA_SCRIPT_REGEX.test(assembled)) {
+                  continue;
+                }
                 setIsStreaming(true);
                 if (!addedBubble) {
                   addedBubble = true;
@@ -1578,7 +1926,11 @@ export function LiveChatWidget({
           }
 
           clearFirstTokenTimer();
-          const finalReply = assembled.trim();
+          const finalReply = enforceReplyLanguagePurity(
+            assembled,
+            replyLang,
+            instantFallback.text
+          );
           if (!finalReply) {
             appendInstantDeskReply(streamingId);
             return;
@@ -1611,7 +1963,12 @@ export function LiveChatWidget({
         clearFirstTokenTimer();
         if (json?.reply) {
           firstTokenReceived = true;
-          const actions = extractSupportActions(trimmed, json.reply, replyLang, data);
+          const cleanJsonReply = enforceReplyLanguagePurity(
+            json.reply,
+            replyLang,
+            instantFallback.text
+          );
+          const actions = extractSupportActions(trimmed, cleanJsonReply, replyLang, data);
           setMessages((prev) => [
             ...prev,
             {
@@ -1619,7 +1976,7 @@ export function LiveChatWidget({
               sender: 'desk',
               assistantName: turnAssistantName,
               timestamp: formatMessageTime(),
-              text: json.reply!,
+              text: cleanJsonReply,
               actions,
             },
           ]);
@@ -1658,7 +2015,13 @@ export function LiveChatWidget({
   );
 
   return (
-    <div className="no-print fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] right-[max(0.75rem,env(safe-area-inset-right))] z-50 sm:bottom-6 sm:right-6">
+    <div
+      className={`no-print fixed z-50 ${
+        isOpen
+          ? 'inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:inset-auto sm:bottom-6 sm:right-6'
+          : 'hidden sm:block sm:bottom-6 sm:right-6'
+      }`}
+    >
       <AnimatePresence mode="wait">
         {!isOpen ? (
           <motion.button
@@ -1676,7 +2039,7 @@ export function LiveChatWidget({
                 ? `${LIVE_CHAT_BRAND_NAME} — ২৪/৭ লাইভ চ্যাট খুলুন`
                 : `Open ${LIVE_CHAT_BRAND_NAME} 24/7 Chat`
             }
-            className="relative inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-white shadow-[0_12px_30px_-6px_rgba(37,99,235,0.55)] transition-colors duration-150 hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 sm:h-auto sm:w-auto sm:gap-2 sm:px-4 sm:py-3 sm:text-sm sm:font-semibold"
+            className="relative inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#D4AF37]/45 bg-[#0B0D12] text-[#E5C158] shadow-[0_14px_34px_-8px_rgba(11,13,18,0.65)] transition-colors duration-150 hover:border-[#E5C158] hover:bg-[#161B26] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF37] sm:h-auto sm:w-auto sm:gap-2 sm:rounded-xl sm:px-4 sm:py-3 sm:text-sm sm:font-semibold dark:border-[#E5C158]/70 dark:bg-gradient-to-r dark:from-[#D4AF37] dark:to-[#B8862D] dark:text-[#07090D] dark:hover:from-[#E5C158] dark:hover:to-[#C9A24D]"
           >
             <MessageCircle className="h-5 w-5 sm:h-4 sm:w-4" aria-hidden="true" />
             <span className="hidden whitespace-nowrap sm:inline">
@@ -1692,31 +2055,28 @@ export function LiveChatWidget({
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-label={LIVE_CHAT_BRAND_NAME}
-            className="flex h-[min(600px,calc(100dvh-2rem))] w-[min(440px,calc(100vw-1.25rem))] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl sm:h-[min(590px,calc(100dvh-5rem))] sm:w-[440px] 2xl:h-[min(650px,calc(100dvh-6rem))] 2xl:w-[464px] dark:border-zinc-800 dark:bg-zinc-950"
+            className="flex h-[min(86dvh,640px)] w-full flex-col overflow-hidden rounded-2xl border border-[#DFD8CA] bg-white shadow-2xl sm:h-[min(590px,calc(100dvh-5rem))] sm:w-[440px] 2xl:h-[min(650px,calc(100dvh-6rem))] 2xl:w-[464px] dark:border-[#242A36] dark:bg-[#090B10]"
           >
-            {/* CAREERSPACE Connect Header with Active Personal Assistant & 24/7 Call Button */}
-            <div className="border-b border-zinc-800 bg-zinc-950 px-3 py-2.5 text-white sm:px-4 sm:py-3">
-              <div className="flex items-center justify-between gap-2">
+            {/* Ibrahim's Instant Desk Header with 24/7 Representative Support & Live Call Button */}
+            <div className="h-[2px] w-full shrink-0 bg-gradient-to-r from-[#9E7322] via-[#F3D88B] to-[#9E7322]" />
+            <div className="border-b border-[#1E232E] bg-[#080A0F] px-2.5 py-2.5 text-white sm:px-4 sm:py-3">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                 <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
                   <div className="relative shrink-0">
                     <img
-                      src={data.profile.portraitUrl}
+                      src={resolvedPortraitUrl}
                       alt={data.profile.name[lang]}
-                      className="h-8 w-8 rounded-full border border-zinc-700 object-cover object-top sm:h-9 sm:w-9"
-                    />
-                    <span
-                      className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-zinc-950 bg-emerald-400"
-                      aria-hidden="true"
+                      className="h-8 w-8 rounded-full border border-[#D4AF37]/50 object-cover object-top sm:h-9 sm:w-9"
                     />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-display text-[12.5px] leading-snug font-semibold tracking-tight whitespace-nowrap text-white sm:text-sm">
+                    <h3 className="font-editorial text-[13px] leading-snug font-bold tracking-tight text-white sm:text-sm">
                       {LIVE_CHAT_BRAND_NAME}
                     </h3>
-                    <p className="truncate text-[10.5px] leading-tight text-zinc-400 sm:text-[11px]">
+                    <p className="text-[10px] leading-tight text-[#E5C158] sm:text-[10.5px]">
                       {(callActive ? callLang : lang) === 'bn'
-                        ? `${activePersona.name.bn} · ২৪/৭`
-                        : `${activePersona.name.en} · 24/7`}
+                        ? '২৪/৭ প্রতিনিধি সাপোর্ট · দ্রুত উত্তর'
+                        : '24/7 Representative Support · Fast Replies'}
                     </p>
                   </div>
                 </div>
@@ -1727,7 +2087,7 @@ export function LiveChatWidget({
                       type="button"
                       onClick={endLiveCall}
                       aria-label={callLang === 'bn' ? 'কল কাটুন' : 'End live call'}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-red-600 px-2 text-[11px] font-semibold text-white transition-colors hover:bg-red-500 sm:h-8 sm:px-2.5"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-red-600 px-2 text-[10.5px] font-semibold text-white transition-colors hover:bg-red-500 sm:h-8 sm:px-2.5 sm:text-[11px]"
                     >
                       <PhoneOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{callLang === 'bn' ? 'কল কাটুন' : 'End'}</span>
@@ -1746,7 +2106,7 @@ export function LiveChatWidget({
                           ? '২৪/৭ লাইভ ভয়েস কল'
                           : '24/7 Live Voice Call'
                       }
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 sm:h-8 sm:px-2.5"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-1.5 text-[10.5px] font-semibold text-white shadow-sm transition-colors hover:bg-emerald-500 sm:h-8 sm:px-2.5 sm:text-[11px]"
                     >
                       <PhoneCall className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{lang === 'bn' ? '২৪/৭ কল' : '24/7 Call'}</span>
@@ -1763,7 +2123,7 @@ export function LiveChatWidget({
                         : 'Send chat to WhatsApp'
                     }
                     title={lang === 'bn' ? 'হোয়াটসঅ্যাপে পাঠান' : 'Send to WhatsApp'}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-emerald-400 transition-colors hover:border-emerald-500/50 hover:bg-zinc-800 hover:text-emerald-300 sm:h-8 sm:w-8"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#242A36] bg-[#121620] text-emerald-400 transition-colors hover:border-emerald-500/50 hover:bg-[#1B2230] hover:text-emerald-300 sm:h-8 sm:w-8"
                   >
                     <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
@@ -1774,7 +2134,7 @@ export function LiveChatWidget({
                       onClick={handleResetChat}
                       aria-label={lang === 'bn' ? 'চ্যাট রিসেট করুন' : 'Clear conversation'}
                       title={lang === 'bn' ? 'নতুন চ্যাট' : 'Clear chat'}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white sm:h-8 sm:w-8"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#989389] transition-colors hover:bg-[#1B2130] hover:text-white sm:h-8 sm:w-8"
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -1787,7 +2147,7 @@ export function LiveChatWidget({
                       setIsOpen(false);
                     }}
                     aria-label={lang === 'bn' ? 'চ্যাট বন্ধ করুন' : 'Close chat'}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white sm:h-8 sm:w-8"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#989389] transition-colors hover:bg-[#1B2130] hover:text-white sm:h-8 sm:w-8"
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -1800,15 +2160,15 @@ export function LiveChatWidget({
                 aria-label={
                   callLang === 'bn' ? '২৪/৭ লাইভ ভয়েস কল' : '24/7 Live Voice Call'
                 }
-                className="flex flex-1 flex-col justify-between overflow-hidden bg-gradient-to-b from-zinc-950 via-zinc-900 to-zinc-950 text-white"
+                className="flex flex-1 flex-col justify-between overflow-hidden bg-gradient-to-b from-[#080A0F] via-[#0E121B] to-[#080A0F] text-white"
               >
                 {/* Live Call Status + Language Toggle */}
-                <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2.5 text-xs">
+                <div className="flex items-center justify-between border-b border-[#1E232E] px-4 py-2.5 text-xs">
                   <div className="flex items-center gap-2">
                     <span
                       className={`h-2 w-2 rounded-full ${
                         callPhase === 'connecting'
-                          ? 'animate-ping bg-amber-400'
+                          ? 'animate-ping bg-[#E5C158]'
                           : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
                       }`}
                     />
@@ -1826,7 +2186,7 @@ export function LiveChatWidget({
                     aria-label={
                       callLang === 'bn' ? 'কলের ভাষা' : 'Voice Call Language'
                     }
-                    className="inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5 text-[11px]"
+                    className="inline-flex rounded-lg border border-[#242A36] bg-[#121620] p-0.5 text-[11px]"
                   >
                     <button
                       type="button"
@@ -1834,7 +2194,7 @@ export function LiveChatWidget({
                       className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
                         callLang === 'bn'
                           ? 'bg-emerald-600 text-white'
-                          : 'text-zinc-400 hover:text-white'
+                          : 'text-[#A39F96] hover:text-white'
                       }`}
                     >
                       বাংলা
@@ -1845,7 +2205,7 @@ export function LiveChatWidget({
                       className={`rounded-md px-2 py-0.5 font-semibold transition-colors ${
                         callLang === 'en'
                           ? 'bg-emerald-600 text-white'
-                          : 'text-zinc-400 hover:text-white'
+                          : 'text-[#A39F96] hover:text-white'
                       }`}
                     >
                       English
@@ -1860,19 +2220,21 @@ export function LiveChatWidget({
                       <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/25" />
                     )}
                     {callPhase === 'listening' && !micMuted && (
-                      <span className="absolute inset-0 animate-pulse rounded-full ring-4 ring-blue-500/35" />
+                      <span className="absolute inset-0 animate-pulse rounded-full ring-4 ring-[#D4AF37]/35" />
                     )}
                     <img
-                      src={data.profile.portraitUrl}
+                      src={resolvedPortraitUrl}
                       alt={activePersona.name[callLang]}
-                      className="relative h-12 w-12 rounded-full border-2 border-emerald-400/70 object-cover object-top shadow-lg"
+                      className="relative h-12 w-12 rounded-full border-2 border-[#D4AF37]/75 object-cover object-top shadow-lg"
                     />
                   </div>
 
-                  <h4 className="font-display mt-1.5 text-sm font-bold text-white sm:text-base">
-                    {activePersona.name[callLang]}
-                  </h4>
-                  <p className="text-xs text-zinc-400">
+                  <div className="mt-1.5 flex items-center justify-center">
+                    <h4 className="font-editorial text-sm font-bold text-white sm:text-base">
+                      {activePersona.name[callLang]}
+                    </h4>
+                  </div>
+                  <p className="text-xs text-[#A39F96]">
                     {callPhase === 'connecting'
                       ? callLang === 'bn'
                         ? 'কল রিসিভ করা হচ্ছে...'
@@ -1898,7 +2260,7 @@ export function LiveChatWidget({
                 {/* Live Voice Transcript */}
                 <div
                   ref={callLogRef}
-                  className="mx-4 min-h-0 flex-1 space-y-2 overflow-y-auto rounded-xl border border-zinc-800/80 bg-zinc-900/70 p-3 text-xs"
+                  className="mx-4 min-h-0 flex-1 space-y-2 overflow-y-auto rounded-xl border border-[#1E232E] bg-[#0D1017]/90 p-3 text-xs"
                 >
                   {needsAudioUnlock && pendingAudioRef.current && (
                     <button
@@ -1925,8 +2287,8 @@ export function LiveChatWidget({
                       key={turn.id}
                       className={`rounded-lg px-3 py-2 ${
                         turn.speaker === 'caller'
-                          ? 'ml-6 bg-blue-600/90 text-white'
-                          : 'mr-4 border border-zinc-800 bg-zinc-950/90 text-zinc-200'
+                          ? 'ml-6 bg-gradient-to-r from-[#D4AF37] to-[#B8862D] font-medium text-[#07090D]'
+                          : 'mr-4 border border-[#1E232E] bg-[#121620] text-[#DFD8CA]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1955,7 +2317,7 @@ export function LiveChatWidget({
                     </div>
                   ))}
                   {interimTranscript && (
-                    <div className="ml-6 rounded-lg border border-blue-500/40 bg-blue-600/20 px-3 py-2 text-blue-100">
+                    <div className="ml-6 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3 py-2 text-[#F4F1EA]">
                       <span className="block text-[10px] font-semibold opacity-75">
                         {callLang === 'bn' ? 'শুনছি...' : 'Listening...'}
                       </span>
@@ -1963,7 +2325,7 @@ export function LiveChatWidget({
                     </div>
                   )}
                   {callMicHint && (
-                    <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                    <p className="rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-2.5 py-1.5 text-[11px] text-[#E5C158]">
                       {callMicHint}
                     </p>
                   )}
@@ -1971,17 +2333,19 @@ export function LiveChatWidget({
 
                 {/* Quick Voice Topics + Fallback Speak/Type Input */}
                 <div className="space-y-2 px-4 pt-2.5">
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
                     {(callLang === 'bn'
                       ? [
+                          'Zoom ও অফলাইন মিটিং',
                           'সিভি দেখুন',
-                          '২০১৬ থেকে আইটি অভিজ্ঞতা',
+                          'সেবা ও প্রজেক্ট',
                           'রেট ও সময়',
                           'হোয়াটসঅ্যাপ ও হটলাইন',
                         ]
                       : [
+                          'Zoom or Offline Meet',
                           'View CV',
-                          'IT since 2016',
+                          'Services & Work',
                           'Rates & timeline',
                           'Contact details',
                         ]
@@ -1990,7 +2354,7 @@ export function LiveChatWidget({
                         key={prompt}
                         type="button"
                         onClick={() => void submitVoiceCallQuery(prompt)}
-                        className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] font-medium text-zinc-300 transition-colors hover:border-emerald-500 hover:text-white"
+                        className="shrink-0 whitespace-nowrap rounded-md border border-[#242A36] bg-[#121620] px-2.5 py-1 text-[11px] font-medium text-[#DFD8CA] transition-colors hover:border-[#D4AF37] hover:text-white"
                       >
                         {prompt}
                       </button>
@@ -2023,7 +2387,7 @@ export function LiveChatWidget({
                       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                         isRecordingVoice
                           ? 'animate-pulse border-red-500 bg-red-600 text-white'
-                          : 'border-zinc-700 bg-zinc-900 text-emerald-400 hover:border-emerald-500 hover:text-white'
+                          : 'border-[#242A36] bg-[#121620] text-emerald-400 hover:border-emerald-500 hover:text-white'
                       } disabled:opacity-45`}
                     >
                       {isRecordingVoice ? (
@@ -2048,7 +2412,7 @@ export function LiveChatWidget({
                       aria-label={
                         callLang === 'bn' ? 'কলের মধ্যে বার্তা লিখুন' : 'Talk or type message'
                       }
-                      className="flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-base text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none sm:text-xs"
+                      className="flex-1 rounded-lg border border-[#242A36] bg-[#121620] px-3 py-2 text-base text-[#F4F1EA] placeholder:text-[#787F8F] focus:border-[#D4AF37] focus:outline-none sm:text-xs"
                     />
                     <button
                       type="submit"
@@ -2062,7 +2426,7 @@ export function LiveChatWidget({
                 </div>
 
                 {/* Bottom Call Controls Dock */}
-                <div className="mt-2.5 flex items-center justify-center gap-3 border-t border-zinc-800 bg-zinc-950/90 px-4 py-3">
+                <div className="mt-2.5 flex items-center justify-center gap-2.5 border-t border-[#1E232E] bg-[#07090D] px-4 py-3 sm:gap-3">
                   <button
                     type="button"
                     onClick={toggleCallMicMute}
@@ -2075,51 +2439,51 @@ export function LiveChatWidget({
                           ? 'Unmute mic'
                           : 'Mute mic'
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      micMuted
-                        ? 'bg-amber-600 text-white hover:bg-amber-500'
-                        : 'border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
-                    }`}
-                  >
-                    {micMuted ? (
-                      <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Mic className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                    )}
-                    <span>
-                      {micMuted
-                        ? callLang === 'bn'
-                          ? 'মাইক মিউট'
-                          : 'Mic Off'
-                        : callLang === 'bn'
-                          ? 'মাইক চালু'
-                          : 'Speak'}
-                    </span>
-                  </button>
+                      className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-0 ${
+                        micMuted
+                          ? 'bg-[#9E7322] text-white hover:bg-[#B8862D]'
+                          : 'border border-[#242A36] bg-[#121620] text-[#E6E0D4] hover:bg-[#1B2130]'
+                      }`}
+                    >
+                      {micMuted ? (
+                        <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Mic className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                      )}
+                      <span>
+                        {micMuted
+                          ? callLang === 'bn'
+                            ? 'মাইক মিউট'
+                            : 'Mic Off'
+                          : callLang === 'bn'
+                            ? 'মাইক চালু'
+                            : 'Speak'}
+                      </span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={toggleCallSpeakerMute}
-                    aria-label={
-                      callLang === 'bn'
-                        ? speakerMuted
-                          ? 'স্পিকার চালু করুন'
-                          : 'স্পিকার বন্ধ করুন'
-                        : speakerMuted
-                          ? 'Unmute speaker'
-                          : 'Mute speaker'
-                    }
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors ${
-                      speakerMuted
-                        ? 'bg-zinc-700 text-zinc-200 hover:bg-zinc-600'
-                        : 'border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800'
-                    }`}
-                  >
-                    {speakerMuted ? (
-                      <VolumeX className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
-                    ) : (
-                      <Volume2 className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
-                    )}
+                    <button
+                      type="button"
+                      onClick={toggleCallSpeakerMute}
+                      aria-label={
+                        callLang === 'bn'
+                          ? speakerMuted
+                            ? 'স্পিকার চালু করুন'
+                            : 'স্পিকার বন্ধ করুন'
+                          : speakerMuted
+                            ? 'Unmute speaker'
+                            : 'Mute speaker'
+                      }
+                      className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-0 ${
+                        speakerMuted
+                          ? 'bg-[#242A36] text-[#DFD8CA] hover:bg-[#323A4A]'
+                          : 'border border-[#242A36] bg-[#121620] text-[#E6E0D4] hover:bg-[#1B2130]'
+                      }`}
+                    >
+                      {speakerMuted ? (
+                        <VolumeX className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5 text-[#E5C158]" aria-hidden="true" />
+                      )}
                     <span>
                       {speakerMuted
                         ? callLang === 'bn'
@@ -2135,7 +2499,7 @@ export function LiveChatWidget({
                     type="button"
                     onClick={endLiveCall}
                     aria-label={callLang === 'bn' ? 'কল শেষ করুন' : 'End Call'}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500"
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-lg transition-colors hover:bg-red-500 sm:min-h-0"
                   >
                     <PhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{callLang === 'bn' ? 'কল কাটুন' : 'End Call'}</span>
@@ -2145,10 +2509,22 @@ export function LiveChatWidget({
             ) : (
               <>
 
+            {/* Active Representative Strip (Chat View) */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#E3DDD1] bg-[#EFECE4] px-3 py-1.5 text-[10.5px] text-[#4E5461] sm:px-4 sm:text-[11px] dark:border-[#1E232E] dark:bg-[#0E1117] dark:text-[#A39D90]">
+              <span className="font-semibold text-[#9E7322] dark:text-[#E5C158]">
+                {lang === 'bn'
+                  ? `ইব্রাহিমের প্রতিনিধি · ${activePersona.name.bn}`
+                  : `Ibrahim's Representative · ${activePersona.name.en}`}
+              </span>
+              <span className="font-mono-tabular text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                {lang === 'bn' ? '২৪/৭ সাপোর্ট' : '24/7 Desk'}
+              </span>
+            </div>
+
             {/* Messages Area */}
             <div
               ref={scrollRef}
-              className="flex-1 space-y-3.5 overflow-y-auto bg-[#FAFAFA] p-4 dark:bg-[#09090B]"
+              className="flex-1 space-y-3.5 overflow-y-auto bg-[#F6F4EF] p-4 dark:bg-[#07090D]"
             >
               {messages.map((msg) => {
                 const blocks = parseChatBlocks(msg.text);
@@ -2162,13 +2538,20 @@ export function LiveChatWidget({
                     transition={{ duration: 0.16 }}
                     className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                   >
+                    {!isUser && !msg.isError && (
+                      <span className="mb-1 px-1 text-[10px] font-semibold text-[#7A7468] dark:text-[#8E939E]">
+                        {lang === 'bn'
+                          ? `ইব্রাহিমের প্রতিনিধি · ${msg.assistantName || activePersona.name.bn}`
+                          : `Ibrahim's Representative · ${msg.assistantName || activePersona.name.en}`}
+                      </span>
+                    )}
                     <div
                       className={`group relative max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed sm:text-[13px] ${
                         isUser
-                          ? 'rounded-br-sm bg-blue-600 text-white shadow-sm'
+                          ? 'rounded-br-sm bg-[#0B0D12] text-[#F6F3EC] shadow-sm dark:bg-gradient-to-br dark:from-[#E5C158] dark:to-[#B8892B] dark:text-[#07090D]'
                           : msg.isError
                             ? 'rounded-bl-sm border border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
-                            : 'rounded-bl-sm border border-zinc-200 bg-white text-zinc-800 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200'
+                            : 'rounded-bl-sm border border-[#E3DDD1] bg-white text-[#1D222B] shadow-xs dark:border-[#1E232E] dark:bg-[#0E1117] dark:text-[#E6E0D4]'
                       }`}
                     >
                       <div className="space-y-1.5">
@@ -2190,15 +2573,15 @@ export function LiveChatWidget({
                       <div
                         className={`mt-1.5 flex items-center justify-between gap-3 text-[10px] ${
                           isUser
-                            ? 'text-blue-100/80'
+                            ? 'text-[#E5C158]/85 dark:text-[#07090D]/75'
                             : msg.isError
                               ? 'text-red-600/80 dark:text-red-300/80'
-                              : 'text-zinc-400 dark:text-zinc-500'
+                              : 'text-[#7A7468] dark:text-[#8E939E]'
                         }`}
                       >
                         <span className="truncate">
-                          {!isUser && msg.assistantName
-                            ? `${msg.assistantName} · ${msg.timestamp}`
+                          {!isUser
+                            ? `${lang === 'bn' ? 'টিম ইব্রাহিম' : 'Team Ibrahim'} · ${msg.timestamp}`
                             : msg.timestamp}
                         </span>
                         {!isUser && !msg.isError && msg.id !== 'welcome' && (
@@ -2287,7 +2670,7 @@ export function LiveChatWidget({
                               },
                             ]);
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-800 hover:border-blue-400 hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:text-blue-400"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#E3DDD1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#111318] hover:border-[#9E7322] hover:text-[#9E7322] dark:border-[#242A38] dark:bg-[#11151E] dark:text-[#E6E0D4] dark:hover:border-[#D4AF37] dark:hover:text-[#E5C158]"
                         >
                           {lang === 'bn'
                             ? 'তাৎক্ষণিক প্রোফাইল উত্তর'
@@ -2305,9 +2688,18 @@ export function LiveChatWidget({
                               type="button"
                               onClick={() => {
                                 setIsOpen(false);
-                                onScrollToSection(act.targetId!);
+                                const preferredMode: MeetingMode | undefined =
+                                  act.targetId === 'schedule'
+                                    ? /অফলাইন|offline/i.test(act.label) &&
+                                      !/zoom/i.test(act.label)
+                                      ? 'offline'
+                                      : /zoom/i.test(act.label)
+                                        ? 'zoom'
+                                        : undefined
+                                    : undefined;
+                                onScrollToSection(act.targetId!, preferredMode);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-800 transition-colors hover:border-blue-400 hover:text-blue-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-blue-500 dark:hover:text-blue-400"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#E3DDD1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111318] transition-colors hover:border-[#9E7322] hover:text-[#9E7322] dark:border-[#242A38] dark:bg-[#11151E] dark:text-[#E6E0D4] dark:hover:border-[#D4AF37] dark:hover:text-[#E5C158]"
                             >
                               {act.targetId === 'schedule' && (
                                 <Calendar className="h-3 w-3" aria-hidden="true" />
@@ -2327,7 +2719,7 @@ export function LiveChatWidget({
                                   onScrollToSection('resume');
                                 }
                               }}
-                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-blue-600 bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-blue-700"
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#0B0D12] bg-[#0B0D12] px-2.5 py-1 text-[11px] font-semibold text-[#E5C158] transition-colors hover:bg-[#1A1F29] dark:border-[#D4AF37] dark:bg-[#D4AF37] dark:text-[#07090D] dark:hover:bg-[#E5C158]"
                             >
                               <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
                               {act.label}
@@ -2349,7 +2741,7 @@ export function LiveChatWidget({
                                   }
                                 }
                               }}
-                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300"
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#D9C79E] bg-[#FBF8F1] px-2.5 py-1 text-[11px] font-semibold text-[#8E6518] transition-colors hover:bg-[#F3ECD9] dark:border-[#5C471B] dark:bg-[#16130B] dark:text-[#E5C158] dark:hover:bg-[#231D0F]"
                             >
                               <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
                               {act.label}
@@ -2367,7 +2759,7 @@ export function LiveChatWidget({
                               className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                                 act.type === 'whatsapp'
                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                  : 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-300'
+                                  : 'border-[#D9C79E] bg-[#FBF8F1] text-[#8E6518] hover:bg-[#F3ECD9] dark:border-[#5C471B] dark:bg-[#16130B] dark:text-[#E5C158] dark:hover:bg-[#231D0F]'
                               }`}
                             >
                               {act.type === 'tel' && (
@@ -2388,11 +2780,11 @@ export function LiveChatWidget({
 
               {isSending && !isStreaming && (
                 <div className="flex items-start">
-                  <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-zinc-200 bg-white px-3.5 py-2.5 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                  <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-bl-sm border border-[#E3DDD1] bg-white px-3.5 py-2.5 text-xs text-[#5B606B] dark:border-[#1E232E] dark:bg-[#0E1117] dark:text-[#A39D90]">
                     <span className="flex gap-1" aria-hidden="true">
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-600 [animation-delay:-0.3s] dark:bg-blue-400" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-600 [animation-delay:-0.15s] dark:bg-blue-400" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-600 dark:bg-blue-400" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9E7322] [animation-delay:-0.3s] dark:bg-[#D4AF37]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9E7322] [animation-delay:-0.15s] dark:bg-[#D4AF37]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#9E7322] dark:bg-[#D4AF37]" />
                     </span>
                     <span className="ml-1">
                       {activeReplyLang === 'bn' ? 'উত্তর লেখা হচ্ছে...' : 'Typing response...'}
@@ -2402,15 +2794,15 @@ export function LiveChatWidget({
               )}
             </div>
 
-            {/* Quick Topics */}
-            <div className="flex flex-wrap gap-1.5 border-t border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-950">
+            {/* Recruiter Quick-Reply Chips */}
+            <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto border-t border-[#E3DDD1] bg-white px-3 py-2 sm:flex-wrap sm:overflow-visible dark:border-[#1E232E] dark:bg-[#0B0D12]">
               {quickTopics.map((topic) => (
                 <button
                   key={topic}
                   type="button"
                   disabled={isSending}
                   onClick={() => sendQuery(topic)}
-                  className="whitespace-nowrap rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-medium text-zinc-700 transition-colors hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-blue-400"
+                  className="min-h-[36px] shrink-0 whitespace-nowrap rounded-lg border border-[#E3DDD1] bg-[#FBF9F5] px-3 py-1 text-[11.5px] font-medium text-[#2A2F3A] transition-colors hover:border-[#9E7322] hover:bg-[#F3ECD9]/50 hover:text-[#9E7322] disabled:opacity-50 sm:min-h-0 dark:border-[#242A38] dark:bg-[#11151E] dark:text-[#E6E0D4] dark:hover:border-[#D4AF37] dark:hover:text-[#E5C158]"
                 >
                   {topic}
                 </button>
@@ -2420,7 +2812,7 @@ export function LiveChatWidget({
             {/* Input Bar */}
             <form
               onSubmit={handleSubmit}
-              className="flex items-center gap-2 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-950"
+              className="flex items-center gap-2 border-t border-[#E3DDD1] bg-white p-3 dark:border-[#1E232E] dark:bg-[#0B0D12]"
             >
               <label htmlFor="live-chat-input" className="sr-only">
                 {lang === 'bn' ? 'আপনার প্রশ্ন লিখুন' : 'Type your message'}
@@ -2433,16 +2825,16 @@ export function LiveChatWidget({
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={
                   lang === 'bn'
-                    ? 'চাকরি, প্রজেক্ট রেট বা যোগাযোগ নিয়ে জিজ্ঞাসা করুন...'
-                    : 'Ask about hiring, pricing, turnaround, or contact...'
+                    ? 'প্রজেক্ট, Zoom/অফলাইন মিটিং বা ইব্রাহিম সম্পর্কে যেকোনো প্রশ্ন করুন...'
+                    : 'Ask about Ibrahim, services, Zoom/offline meetings, or CV...'
                 }
-                className="flex-1 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none sm:text-xs dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                className="flex-1 rounded-lg border border-[#D5CFC2] bg-[#FAF8F4] px-3 py-2 text-base text-[#111318] placeholder:text-[#848078] focus:border-[#9E7322] focus:outline-none sm:text-xs dark:border-[#242A38] dark:bg-[#11151E] dark:text-[#F4F1EA] dark:placeholder:text-[#787F8F] dark:focus:border-[#D4AF37]"
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isSending}
                 aria-label={lang === 'bn' ? 'পাঠান' : 'Send message'}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#0B0D12] text-[#E5C158] transition-colors hover:bg-[#1A1F29] disabled:opacity-50 dark:bg-gradient-to-r dark:from-[#E5C158] dark:to-[#B8892B] dark:text-[#07090D]"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
               </button>

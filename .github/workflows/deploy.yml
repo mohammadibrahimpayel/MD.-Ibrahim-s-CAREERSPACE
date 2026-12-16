@@ -1,8 +1,8 @@
-name: Deploy Md. Ibrahim's CAREERSPACE to GitHub Pages
+name: Deploy Ibrahim ProfileHub to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -33,7 +33,7 @@ jobs:
         run: npm run lint
 
       - name: Run unit tests
-        run: npx --yes tsx --test src/utils/portfolioLogic.test.ts
+        run: npx --yes tsx --test src/utils/portfolioLogic.test.ts src/utils/serviceBookingLogic.test.ts
 
       - name: Setup Pages
         id: pages
@@ -41,8 +41,13 @@ jobs:
 
       - name: Build production bundle
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          VITE_BASE_PATH: "./"
         run: npm run build
+
+      - name: Ensure GitHub Pages static fallback files
+        run: |
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -10,33 +10,35 @@ import {
 import {
   mergePortfolioDataWithDefaults,
   parseJsonResponseSafe,
+  type MeetingMode,
 } from './utils/portfolioLogic';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { ServicesSection } from './components/ServicesSection';
+import { ServiceShowcaseAndBooking } from './components/ServiceShowcaseAndBooking';
 import { GallerySection } from './components/GallerySection';
 import { TestimonialsSection } from './components/TestimonialsSection';
+import { RecruiterReadinessSection } from './components/RecruiterReadinessSection';
 import { AboutAndCVSection } from './components/AboutAndCVSection';
 import { FAQSection } from './components/FAQSection';
 import { MeetingScheduler } from './components/MeetingScheduler';
+import { VisitingCardSection } from './components/VisitingCardSection';
 import { LiveChatWidget } from './components/LiveChatWidget';
+import { MobileBottomDock } from './components/MobileBottomDock';
 import { OwnerStudioModal } from './components/OwnerStudioModal';
+import { InterviewShowcaseModal } from './components/InterviewShowcaseModal';
+import { DisplaySettingsModal } from './components/DisplaySettingsModal';
 import { Footer } from './components/Footer';
+import type { ServiceWorkCategory } from './utils/serviceBookingLogic';
 
 const STORAGE_DATA_KEY = 'ibrahim_portfolio_data_v1';
 const STORAGE_LANG_KEY = 'ibrahim_portfolio_lang_v2';
-const STORAGE_THEME_KEY = 'ibrahim_portfolio_theme_v1';
+const LEGACY_THEME_KEY = 'ibrahim_portfolio_theme_v1';
 
 export default function App() {
-  const [lang, setLang] = useState<Language>(() => {
-    const saved = localStorage.getItem(STORAGE_LANG_KEY);
-    return saved === 'en' ? 'en' : 'bn';
-  });
-
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem(STORAGE_THEME_KEY);
-    return saved === 'dark' ? 'dark' : 'light';
-  });
+  // Always start in crisp English and Light Mode whenever opened; users can switch language or Dark Mode inside Settings
+  const [lang, setLang] = useState<Language>('en');
+  const [theme, setTheme] = useState<ThemeMode>('light');
 
   const [portfolioData, setPortfolioData] = useState<PortfolioData>(() => {
     try {
@@ -53,7 +55,17 @@ export default function App() {
   });
 
   const [preselectedTopic, setPreselectedTopic] = useState('');
+  const [preselectedMeetingMode, setPreselectedMeetingMode] =
+    useState<MeetingMode>('zoom');
+  const [packageCategoryFilter, setPackageCategoryFilter] =
+    useState<ServiceWorkCategory>('all');
+  const [pricingModeSignal, setPricingModeSignal] = useState<
+    { mode: 'packages' | 'custom'; seq: number } | undefined
+  >(undefined);
   const [cvModalOpen, setCvModalOpen] = useState(false);
+  const [interviewDeckOpen, setInterviewDeckOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [ownerStudioOpen, setOwnerStudioOpen] = useState(() => {
     if (typeof window !== 'undefined') {
       return new URLSearchParams(window.location.search).get('studio') === '1';
@@ -62,17 +74,24 @@ export default function App() {
   });
 
   useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_THEME_KEY);
+      localStorage.removeItem(STORAGE_LANG_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    localStorage.setItem(STORAGE_THEME_KEY, theme);
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title =
       lang === 'bn'
-        ? "Md. Ibrahim's CAREERSPACE — আইটি সাপোর্ট, ডিজিটাল অপারেশন ও ক্রিয়েটিভ পোর্টফোলিও"
-        : "Md. Ibrahim's CAREERSPACE — IT Support, Digital Operations & Creative Portfolio";
-    localStorage.setItem(STORAGE_LANG_KEY, lang);
+        ? 'Ibrahim ProfileHub — সিভি, ভিজিটিং কার্ড, পোর্টফোলিও ও পূর্ণাঙ্গ প্রোফাইল'
+        : 'Ibrahim ProfileHub — Official CV, Visiting Card, Portfolio & Career Profile';
   }, [lang]);
 
   useEffect(() => {
@@ -89,7 +108,11 @@ export default function App() {
             json.overrides as Partial<PortfolioData>
           );
           setPortfolioData(merged);
-          localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(merged));
+          try {
+            localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(merged));
+          } catch {
+            // Ignore storage errors
+          }
         }
       })
       .catch(() => {
@@ -101,7 +124,10 @@ export default function App() {
     };
   }, []);
 
-  const scrollToSection = (id: string) => {
+  const scrollToSection = (id: string, meetingMode?: MeetingMode) => {
+    if (meetingMode) {
+      setPreselectedMeetingMode(meetingMode);
+    }
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
@@ -113,12 +139,25 @@ export default function App() {
     scrollToSection('schedule');
   };
 
+  const handleExplorePackages = (category: ServiceWorkCategory) => {
+    setPackageCategoryFilter(category);
+    scrollToSection('packages');
+  };
+
+  const handleOpenCustomBuilder = () => {
+    setPricingModeSignal((prev) => ({ mode: 'custom', seq: (prev?.seq ?? 0) + 1 }));
+  };
+
   const handleSavePortfolio = async (
     nextData: PortfolioData,
     passcode: string
   ) => {
     setPortfolioData(nextData);
-    localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(nextData));
+    try {
+      localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(nextData));
+    } catch {
+      // Ignore storage errors
+    }
     await fetch('/api/portfolio', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -128,7 +167,11 @@ export default function App() {
 
   const handleResetPortfolio = async (passcode: string) => {
     setPortfolioData(DEFAULT_PORTFOLIO_DATA);
-    localStorage.removeItem(STORAGE_DATA_KEY);
+    try {
+      localStorage.removeItem(STORAGE_DATA_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     await fetch('/api/portfolio', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -153,22 +196,24 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 transition-colors duration-200 dark:bg-[#09090B] dark:text-zinc-100">
+      <div className="min-h-screen bg-[#F6F4EF] text-[#111318] transition-colors duration-200 dark:bg-[#07090D] dark:text-[#F4F1EA]">
         <Navbar
           lang={lang}
           brandTitle={portfolioData.profile.brandTitle[lang]}
+          onOpenSettings={() => setSettingsOpen(true)}
           onScheduleClick={() => scrollToSection('schedule')}
+          onOpenInterviewDeck={() => setInterviewDeckOpen(true)}
+          onOpenCvModal={() => setCvModalOpen(true)}
+          onOpenConnect={() => setChatOpen(true)}
         />
 
         <main>
           <div className="no-print">
             <HeroSection
               lang={lang}
-              theme={theme}
               data={portfolioData}
-              onToggleLanguage={setLang}
-              onToggleTheme={setTheme}
-              onBookMeeting={() => scrollToSection('schedule')}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenInterviewDeck={() => setInterviewDeckOpen(true)}
               onOpenCvModal={() => setCvModalOpen(true)}
             />
 
@@ -176,6 +221,15 @@ export default function App() {
               lang={lang}
               services={portfolioData.services}
               onSelectServiceTopic={handleSelectServiceTopic}
+              onExplorePackages={handleExplorePackages}
+              onOpenCustomBuilder={handleOpenCustomBuilder}
+            />
+
+            <ServiceShowcaseAndBooking
+              lang={lang}
+              data={portfolioData}
+              externalCategoryFilter={packageCategoryFilter}
+              externalPricingModeSignal={pricingModeSignal}
             />
 
             <GallerySection
@@ -189,6 +243,13 @@ export default function App() {
             lang={lang}
             reviews={portfolioData.reviews}
             onAddReview={handleAddReview}
+          />
+
+          <RecruiterReadinessSection
+            lang={lang}
+            data={portfolioData}
+            onOpenInterviewDeck={() => setInterviewDeckOpen(true)}
+            onInviteForRole={handleSelectServiceTopic}
           />
 
           <AboutAndCVSection
@@ -210,21 +271,53 @@ export default function App() {
               lang={lang}
               data={portfolioData}
               preselectedTopic={preselectedTopic}
+              preselectedMeetingMode={preselectedMeetingMode}
             />
+            <VisitingCardSection lang={lang} data={portfolioData} />
           </div>
         </main>
 
         <Footer
           lang={lang}
           data={portfolioData}
-          onOpenOwnerStudio={() => setOwnerStudioOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         <LiveChatWidget
           lang={lang}
           data={portfolioData}
+          isOpen={chatOpen}
+          onOpenChange={setChatOpen}
           onScrollToSection={scrollToSection}
           onOpenCvModal={() => setCvModalOpen(true)}
+        />
+
+        <MobileBottomDock
+          lang={lang}
+          visible={!chatOpen && !cvModalOpen && !ownerStudioOpen && !interviewDeckOpen && !settingsOpen}
+          onScrollToSection={scrollToSection}
+          onOpenCvModal={() => setCvModalOpen(true)}
+          onOpenInterviewDeck={() => setInterviewDeckOpen(true)}
+          onOpenConnect={() => setChatOpen(true)}
+        />
+
+        <DisplaySettingsModal
+          isOpen={settingsOpen}
+          lang={lang}
+          theme={theme}
+          onClose={() => setSettingsOpen(false)}
+          onChangeTheme={setTheme}
+          onChangeLanguage={setLang}
+          onOpenCvModal={() => setCvModalOpen(true)}
+        />
+
+        <InterviewShowcaseModal
+          isOpen={interviewDeckOpen}
+          lang={lang}
+          data={portfolioData}
+          onClose={() => setInterviewDeckOpen(false)}
+          onOpenCvModal={() => setCvModalOpen(true)}
+          onInviteForInterview={handleSelectServiceTopic}
         />
 
         <OwnerStudioModal

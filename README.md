@@ -33,10 +33,16 @@ Bilingual (**Bengali & English**) executive portfolio, interactive Curriculum Vi
 
    ```bash
    npm run lint
-   npx --yes tsx --test src/utils/portfolioLogic.test.ts
+   npx --yes tsx --test src/utils/portfolioLogic.test.ts src/utils/serviceBookingLogic.test.ts
    npm run build
    ```
 
-## GitHub Pages Deployment
+## GitHub Pages Deployment (100% Static Web Ready)
 
-Push changes to the `main` branch and enable **GitHub Pages -> Source: GitHub Actions** in your repository settings. The workflow in `.github/workflows/deploy.yml` automatically installs dependencies, runs TypeScript lint & unit tests, builds `dist/`, and publishes to GitHub Pages.
+This repository is configured to build and open cleanly on **GitHub Pages** under **any** repository name or custom domain using relative `./` asset paths, `.nojekyll`, and `404.html` SPA fallback:
+
+1. Push your code to the `main` or `master` branch on GitHub.
+2. In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions** *(do not choose "Deploy from a branch", because raw `.tsx` source files must be compiled by Vite first)*.
+3. GitHub Actions (`.github/workflows/deploy.yml`) automatically installs dependencies on Node 22, runs TypeScript lint & unit tests, builds `dist/`, and publishes your live website URL.
+
+> **Direct WhatsApp & Automatic Receipt Delivery**: Service advance bookings (bKash / Nagad Send Money to `01752736311`) and meeting requests automatically format a verified confirmation directly to `+8801752736311` on WhatsApp and generate an instant on-screen & downloadable A4 PDF receipt (works 100% on static GitHub Pages too).
